@@ -142,6 +142,8 @@ export interface BotGoal {
   z: number;
   /** Hold use here (plant / defuse) instead of walking. */
   use?: boolean;
+  /** Keep going there under fire, shooting on the move (carrying a flag). */
+  run?: boolean;
 }
 
 export interface PlayerProfile {

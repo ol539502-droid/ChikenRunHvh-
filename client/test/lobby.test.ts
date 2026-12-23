@@ -11,21 +11,21 @@ class Element {
   hidden = false;
   attributes: Record<string, string> = {};
   listeners: Record<string, () => void> = {};
+  classList = { toggle: () => false };
   append(...children: (Element | string)[]) { for (const c of children) typeof c === 'string' ? this.textContent += c : this.children.push(c); }
   replaceChildren() { this.children = []; this.textContent = ''; }
   setAttribute(k: string, v: string) { this.attributes[k] = v; }
   addEventListener(k: string, fn: () => void) { this.listeners[k] = fn; }
 }
 
-it('the friends sidebar shows real online status, Invite, requests, parties and escaped names', () => {
+it('the friends list shows real online status, Invite, requests, parties and escaped names', () => {
   const oldDocument = globalThis.document;
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => new Element(), createTextNode: (s: string) => s } });
   try {
     let opened = 0;
     const invited: string[] = [];
     const menu = Object.assign(Object.create(MainMenu.prototype), {
-      friendsBadge: new Element(), friendCount: new Element(), friendList: new Element(), partyStrip: new Element(),
-      playLabel: Object.assign(new Element(), { dataset: {} }), searching: false,
+      friendsBadge: new Element(), friendList: new Element(), partyStrip: new Element(), refreshNote: () => {},
       actions: { friends: () => opened++, invite: (f: { name: string }) => invited.push(f.name) },
       canInvite: (f: { online: boolean; inParty: boolean }) => f.online && !f.inParty,
     });
@@ -34,28 +34,26 @@ it('the friends sidebar shows real online status, Invite, requests, parties and 
       { userId: 2, name: '<img>', online: true, mode: 'bomb', inParty: true },
       { userId: 3, name: 'Bob', online: true, mode: null, inParty: false },
     ]);
-    assert.equal(menu.friendCount.textContent, '2');
+    assert.equal(menu.friendsBadge.textContent, '2');
     assert.equal(menu.friendsBadge.hidden, false);
-    assert.equal(menu.friendList.children.length, 3);
-    // Online first, then by name: <img> (in your party), Bob (can be invited), Offline.
-    const [party, bob, offline] = menu.friendList.children;
-    const main = party.children[0];
-    assert.equal(main.children[0].textContent, '<');
-    assert.match(main.attributes['aria-label'], /^<img> · Playing ChikenBomb/);
-    assert.match(party.className, /online.*in-party/);
-    assert.equal(party.children.length, 1, 'already in your party: no Invite');
-    main.listeners.click();
+    // Requests first, then online, then by name: <img> (in your party), Bob (can be invited), Offline.
+    const [requests, party, bob, offline] = menu.friendList.children;
+    const label = (row: Element) => row.children.at(-1)!.children.map((e) => e.textContent).join(' · ');
+    assert.equal(requests.textContent, '2 requests to answer');
+    requests.listeners.click();
     assert.equal(opened, 1);
-    assert.equal(bob.children.length, 2);
-    assert.match(bob.children[1].attributes['aria-label'], /^Invite Bob/);
-    bob.children[1].listeners.click();
+    assert.equal(label(party), '<img> · In your party');
+    assert.equal(party.children.length, 1, 'already in your party: no Invite');
+    assert.equal(bob.children[0].attributes['aria-label'], 'Invite Bob to your party');
+    bob.children[0].listeners.click();
     assert.deepEqual(invited, ['Bob']);
+    assert.equal(label(offline), 'Offline · Offline');
     assert.equal(offline.children.length, 1, 'offline: no Invite');
-    assert.equal(menu.playLabel.textContent, 'Play with party (1)');
+    assert.equal(menu.partyStrip.textContent, 'Your party: Cluck');
     menu.setFriends(0, null, []);
     assert.equal(menu.friendList.children.length, 1, 'just the "No friends yet" note');
     assert.equal(menu.friendsBadge.hidden, true);
-    assert.equal(menu.playLabel.textContent, 'Play');
+    assert.equal(menu.partyStrip.hidden, true);
   } finally { Object.defineProperty(globalThis, 'document', { configurable: true, value: oldDocument }); }
 });
 

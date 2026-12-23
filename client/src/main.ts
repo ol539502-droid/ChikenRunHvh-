@@ -1,4 +1,4 @@
-import '@fontsource/lilita-one/latin-400.css';
+import '@fontsource-variable/archivo/wght.css';
 import './style.css';
 import { App } from './app/App';
 

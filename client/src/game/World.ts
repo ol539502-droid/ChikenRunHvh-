@@ -1,22 +1,23 @@
 import * as THREE from 'three';
-import { Yard } from './Yard';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createCollisionWorld, mulberry32, type BoxKind, type CollisionWorld, type MapBox, type MapDef } from '@game/shared';
 import { Foliage } from './Foliage';
+import { contactShadows, dressing, shadeBox } from './dressing';
 import { SURFACES, type Surface, type WorldLook } from './look';
+import { MenuStage } from './MenuStage';
 import { box, cylinder, part, solid } from './models/materials';
 import { HORIZON_COLOR, SUN_DIRECTION } from './Sky';
-import { asphaltTexture, bombSiteTexture, boxTexture, concreteTexture, containerTexture, detailTexture, factoryFloorTexture, grassTexture, gridTexture, pavementTexture, rugTexture, sandTexture,
-  yardTexture, snowTexture, tiledBoxGeometry } from './textures';
+import { asphaltTexture, bombSiteTexture, boxTexture, concreteTexture, containerTexture, detailTexture, factoryFloorTexture, grassTexture, gridTexture, pavementTexture, rugTexture, sandTexture, snowTexture, tiledBoxGeometry } from './textures';
 
 /** Much larger than the fog distance, so the ground's edge is never visible. */
 const GROUND_SIZE = 1000;
-const WOOD_COLOR = 0xb68b57;
-const ARENA_CREAM = 0xf9e9c8;
-const ARENA_ORANGE = 0xf47b35;
-const ARENA_INK = 0x283b3f;
+const WOOD_COLOR = 0x9a7a52;
+const CAR_HEIGHT = 1.4;
+const FARM_CREAM = 0xe6dcc4;
+const FARM_RUST = 0x9a4a38;
+const FARM_DARK = 0x4a453c;
 /** Matches the physical texture scale in textures.ts without allocating an unused canvas. */
 const BOX_TILE: Record<BoxKind, number | null> = { crate: null, hay: 1.2, stone: 1.5, brick: 1.6, wood: 1.2, roof: 2, concrete: 2, car: 2, metal: 1.5, sandstone: 2.4 };
 /** How far the shadow-casting light sits from what it lights. */
@@ -57,7 +58,7 @@ export class World {
   private readonly disposables: { dispose(): void }[] = [];
   private readonly maxAnisotropy: number;
   private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
-  private readonly hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4f6b32, HEMI_WITH_ENV);
+  private readonly hemi = new THREE.HemisphereLight(0xe6e6dc, 0x8c7656, HEMI_WITH_ENV);
   private readonly scene: THREE.Scene;
   private nativeFog: THREE.Fog | null = null;
   private nativeSunIntensity: number | null = null;
@@ -71,8 +72,10 @@ export class World {
   private foliageDetail = -1;
   private hvhNoGrass = false;
   private readonly windmillRotor = new THREE.Group();
-  /** The title screen's track, tufts and clouds (Courtyard only). */
-  private yard: Yard | null = null;
+  /** The menu's scene (only on the title-screen map); its wind also moves the chickens. */
+  readonly stage: MenuStage | null = null;
+  /** Which way the sun is. */
+  readonly sunDir: THREE.Vector3;
   private disposed = false;
   /** The grain over imported map textures (one shared texture). */
   private detail: THREE.Texture | null = null;
@@ -85,24 +88,29 @@ export class World {
     scene.background = new THREE.Color(HORIZON_COLOR);
     scene.fog = new THREE.Fog(HORIZON_COLOR, FOG_NEAR, FOG_FAR);
 
+    this.sunDir = map.sun ? new THREE.Vector3(...map.sun).normalize() : SUN_DIRECTION;
     this.addLights();
-    // Imported stone maps: the sky fill bounces off sand, not grass (green undersides otherwise).
-    if (map.mesh) this.hemi.groundColor.set(0x8c7656);
+    if (map.id === 'lobby') {
+      this.stage = new MenuStage(maxAnisotropy);
+      this.root.add(this.stage.root);
+      // A bare wall bounces its own colour, not sky blue and grass green.
+      this.hemi.color.set(0xf3ede0);
+      this.hemi.groundColor.set(0x8c8474);
+      this.ready = Promise.resolve();
+      scene.add(this.root);
+      return;
+    }
+    if (map.ground === 'snow') this.hemi.groundColor.set(0xb8b2a6);
     this.addGround();
     this.addBoxes();
     this.ready = map.mesh ? this.addMapMesh(map.mesh) : Promise.resolve();
     this.addLamps();
     this.addZoneFloors();
     if (this.map.id === 'farm') {
-      this.addArenaMarkings();
       this.addFarmScenery();
     }
     // Walled maps (desert town, harbour, factory) have no fence or pine forest around them.
-    if (this.map.id === 'lobby') {
-      this.yard = new Yard(this.collision, this.map.halfSize);
-      this.root.add(this.yard.root);
-    }
-    if (this.map.ground !== 'sand' && this.map.ground !== 'yard' && this.map.ground !== 'dock' && this.map.ground !== 'factory') {
+    if (this.map.ground !== 'sand' && this.map.ground !== 'dock' && this.map.ground !== 'factory') {
       this.addFence();
       this.addTrees();
     }
@@ -113,7 +121,7 @@ export class World {
     this.disposed = true;
     this.root.removeFromParent();
     this.foliage?.dispose();
-    this.yard?.dispose();
+    this.stage?.dispose();
     this.sun.shadow.map?.dispose();
     for (const d of this.disposables) d.dispose();
   }
@@ -156,14 +164,14 @@ export class World {
     const centre = focus ?? new THREE.Vector3();
     const texel = (2 * extent) / this.sun.shadow.mapSize.x;
     // Light-space axes, matching how the shadow camera looks at its target.
-    const right = new THREE.Vector3().crossVectors(THREE.Object3D.DEFAULT_UP, SUN_DIRECTION).normalize();
-    const up = new THREE.Vector3().crossVectors(SUN_DIRECTION, right);
+    const right = new THREE.Vector3().crossVectors(THREE.Object3D.DEFAULT_UP, this.sunDir).normalize();
+    const up = new THREE.Vector3().crossVectors(this.sunDir, right);
     const a = Math.round(centre.dot(right) / texel) * texel;
     const b = Math.round(centre.dot(up) / texel) * texel;
-    const c = centre.dot(SUN_DIRECTION);
-    const snapped = right.multiplyScalar(a).addScaledVector(up, b).addScaledVector(SUN_DIRECTION, c);
+    const c = centre.dot(this.sunDir);
+    const snapped = right.multiplyScalar(a).addScaledVector(up, b).addScaledVector(this.sunDir, c);
     this.sun.target.position.copy(snapped);
-    this.sun.position.copy(snapped).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+    this.sun.position.copy(snapped).addScaledVector(this.sunDir, SUN_DISTANCE);
     this.sun.target.updateMatrixWorld();
   }
 
@@ -227,7 +235,7 @@ export class World {
 
   update(dt: number, camera?: THREE.Vector3): void {
     this.foliage?.update(dt);
-    this.yard?.update(dt);
+    this.stage?.update(dt);
     this.windmillRotor.rotation.z -= dt * 0.22;
     if (camera && this.lampLights.length > 0) this.updateLamps(dt, camera);
   }
@@ -399,10 +407,10 @@ export class World {
 
   private addLights(): void {
     // Most ambient light comes from the sky's environment map (set up by Game); this adds a
-    // touch of blue from above and green bounce from below.
+    // little from above and what the ground bounces back.
     this.root.add(this.hemi);
     const sun = this.sun;
-    sun.position.copy(SUN_DIRECTION).multiplyScalar(SUN_DISTANCE);
+    sun.position.copy(this.sunDir).multiplyScalar(SUN_DISTANCE);
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = SUN_DISTANCE * 2.2;
@@ -433,10 +441,9 @@ export class World {
     // What lies around the play area: sand, snow, harbour water, concrete, or the grass field.
     const style = this.map.ground;
     const outerMaterial = (): THREE.MeshStandardMaterial => {
-      if (style === 'yard') return this.surface('ground', this.track(new THREE.MeshStandardMaterial({ map: this.texture(yardTexture(), GROUND_SIZE / 7), roughness: 1, vertexColors: true })));
       if (style === 'sand') return this.surface('ground', this.track(new THREE.MeshStandardMaterial({ map: this.texture(sandTexture(), GROUND_SIZE / 6), roughness: 1 })));
       if (style === 'snow') return this.surface('ground', this.track(new THREE.MeshStandardMaterial({ map: this.texture(snowTexture(), GROUND_SIZE / 6), roughness: 0.95 })));
-      if (style === 'dock') return this.surface('ground', this.track(new THREE.MeshStandardMaterial({ color: 0x2c6d8c, roughness: 0.18, metalness: 0.15 })));
+      if (style === 'dock') return this.surface('ground', this.track(new THREE.MeshStandardMaterial({ color: 0x4c5f58, roughness: 0.18, metalness: 0.15 })));
       if (style === 'factory') return this.surface('ground', this.track(new THREE.MeshStandardMaterial({ map: this.texture(concreteTexture(), GROUND_SIZE / 4), roughness: 0.95 })));
       return this.surface('grass', this.track(new THREE.MeshStandardMaterial({ map: this.texture(grassTexture(), GROUND_SIZE / 4), roughness: 1, vertexColors: true })));
     };
@@ -500,31 +507,20 @@ export class World {
     const byKind = new Map<string, THREE.BufferGeometry[]>();
     const frames: THREE.BufferGeometry[] = [];
     const glass: THREE.BufferGeometry[] = [];
-    const caps: THREE.BufferGeometry[] = [];
-    const accents: THREE.BufferGeometry[] = [];
-    for (const b of this.map.boxes) {
-      if (b.visible === false) continue;
+    this.map.boxes.forEach((b, i) => {
+      if (b.visible === false) return;
       if (b.kind === 'car') {
         this.addCar(b);
-        continue;
+        return;
       }
       if (b.kind === 'brick') addWindows(b, frames, glass);
       // Texture creation belongs below, once per material; do not allocate a canvas per box.
       const tile = BOX_TILE[b.kind];
-      const geometry = tile === null ? new THREE.BoxGeometry(b.w, b.h, b.d) : tiledBoxGeometry(b.w, b.h, b.d, tile);
+      // Roofs reach a little past the walls that carry them (the cloister's meet at the corners instead).
+      const eaves = b.kind === 'roof' && this.map.id !== 'cloister' ? 0.35 : 0;
+      const geometry = tile === null ? new THREE.BoxGeometry(b.w, b.h, b.d) : tiledBoxGeometry(b.w + eaves, b.h, b.d + eaves, tile);
       geometry.translate(b.x, (b.y ?? 0) + b.h / 2, b.z);
-      if (this.map.id === 'farm' && b.kind === 'stone') {
-        // Painted cap and orange corner strips sit against existing collision surfaces.
-        // No extra cover or roof is added to the authoritative map.
-        const top = (b.y ?? 0) + b.h;
-        caps.push(new THREE.BoxGeometry(b.w + 0.006, 0.1, b.d + 0.006).translate(b.x, top - 0.045, b.z));
-        const longX = b.w >= b.d;
-        for (const side of [-1, 1]) {
-          const stripe = longX ? new THREE.BoxGeometry(0.26, b.h * 0.7, b.d + 0.009) : new THREE.BoxGeometry(b.w + 0.009, b.h * 0.7, 0.26);
-          stripe.translate(b.x + (longX ? side * (b.w / 2 - 0.25) : 0), (b.y ?? 0) + b.h * 0.45, b.z + (longX ? 0 : side * (b.d / 2 - 0.25)));
-          accents.push(stripe);
-        }
-      }
+      shadeBox(geometry, i);
       // Inside an event level, one mesh per chunk (24 m): far chunks are skipped when drawing.
       const zone = this.map.zones?.find((z) => b.x > z.minX - 1 && b.x < z.maxX + 1 && b.z > z.minZ - 1 && b.z < z.maxZ + 1);
       const chunk = zone ? `|${Math.floor((b.x - zone.minX) / CHUNK)},${Math.floor((b.z - zone.minZ) / CHUNK)}` : '';
@@ -532,7 +528,7 @@ export class World {
       const list = byKind.get(key) ?? [];
       list.push(geometry);
       byKind.set(key, list);
-    }
+    });
     // (Chunks of one kind and colour share their material.)
     const materials = new Map<string, THREE.MeshStandardMaterial>();
     for (const [key, geometries] of byKind) {
@@ -551,7 +547,7 @@ export class World {
       }
       // Coloured metal (containers, machines) uses a neutral texture so its own colour shows.
       const texture = color !== undefined && kind === 'metal' ? containerTexture() : boxTexture(kind).texture;
-      const raw = new THREE.MeshStandardMaterial({ map: this.texture(texture), roughness: kind === 'metal' ? 0.45 : 0.9, metalness: kind === 'metal' ? 0.3 : 0 });
+      const raw = new THREE.MeshStandardMaterial({ map: this.texture(texture), roughness: kind === 'metal' ? 0.45 : 0.9, metalness: kind === 'metal' ? 0.3 : 0, vertexColors: true });
       // A box's own colour tints its texture (containers, ice); set before surface() records it.
       if (color !== undefined) raw.color.setHex(Number(color)).multiplyScalar(kind === 'metal' ? 1.15 : 1.6);
       const material = this.surface(kind as Surface, this.track(raw));
@@ -561,11 +557,17 @@ export class World {
       mesh.receiveShadow = true;
       this.root.add(mesh);
     }
-    this.addMergedDecoration(caps, ARENA_CREAM);
-    this.addMergedDecoration(accents, ARENA_ORANGE);
+    if (!this.map.mesh && this.map.id !== 'night') {
+      for (const mesh of [contactShadows(this.map.boxes), dressing(this.map)]) {
+        if (!mesh) continue;
+        this.track(mesh.geometry);
+        this.track(mesh.material as THREE.Material);
+        this.root.add(mesh);
+      }
+    }
     for (const [parts, material] of [
       [frames, new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.6 })],
-      [glass, new THREE.MeshStandardMaterial({ color: 0x2d4f6e, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.6 })],
+      [glass, new THREE.MeshStandardMaterial({ color: 0x3a4038, roughness: 0.08, metalness: 0.4, envMapIntensity: 1.6 })],
     ] as const) {
       if (parts.length === 0) {
         material.dispose();
@@ -660,51 +662,15 @@ export class World {
     parent.add(mesh);
   }
 
-  /** Flat paint gives landmarks and lane direction without changing movement or sightlines. */
-  private addArenaMarkings(): void {
-    const markings: THREE.BufferGeometry[] = [];
-    const addLine = (x: number, z: number, w: number, d: number, angle = 0) => {
-      const line = new THREE.PlaneGeometry(w, d);
-      line.rotateX(-Math.PI / 2);
-      line.rotateY(angle);
-      line.translate(x, 0.013, z);
-      markings.push(line);
-    };
-    const size = this.map.halfSize - 2;
-    for (const side of [-1, 1]) {
-      addLine(side * size, 0, 0.12, size * 2);
-      addLine(0, side * size, size * 2, 0.12);
-      for (let lane = -18; lane <= 18; lane += 6) {
-        addLine(lane, side * 18, 1.3, 0.12);
-        addLine(side * 18, lane, 0.12, 1.3);
-      }
-      for (const z of [-23, 23]) {
-        // Two chevrons point into the arena from each corner.
-        for (const offset of [0, 1]) {
-          addLine(side * 23 - side * offset, z - Math.sign(z) * offset, 1.5, 0.15, side * Math.sign(z) * Math.PI / 4);
-        }
-      }
-    }
-    const circle = new THREE.RingGeometry(5.05, 5.18, 64);
-    circle.rotateX(-Math.PI / 2);
-    circle.translate(0, 0.013, 0);
-    markings.push(circle);
-    const geometry = this.track(mergeGeometries(markings)!);
-    for (const p of markings) p.dispose();
-    const mesh = new THREE.Mesh(geometry, this.decal(new THREE.MeshStandardMaterial({ color: ARENA_CREAM, roughness: 1, transparent: true, opacity: 0.5, depthWrite: false })));
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
-  }
-
   /** Farm silhouettes live beyond the playable square and never pretend to be cover. */
   private addFarmScenery(): void {
     const edge = this.map.halfSize;
     const dark: THREE.BufferGeometry[] = [];
     const cream: THREE.BufferGeometry[] = [];
-    const orange: THREE.BufferGeometry[] = [];
+    const rust: THREE.BufferGeometry[] = [];
     const barnX = -edge - 23;
     const barnZ = edge + 27;
-    orange.push(new THREE.BoxGeometry(17, 6, 10).translate(barnX, 3, barnZ));
+    rust.push(new THREE.BoxGeometry(17, 6, 10).translate(barnX, 3, barnZ));
     dark.push(new THREE.CylinderGeometry(1, 1, 18, 3).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 2, 5.8).translate(barnX, 7, barnZ));
     cream.push(new THREE.BoxGeometry(3.7, 4.6, 0.08).translate(barnX, 2.3, barnZ - 5.05));
     dark.push(new THREE.BoxGeometry(3.2, 4.2, 0.09).translate(barnX, 2.1, barnZ - 5.1));
@@ -724,32 +690,27 @@ export class World {
       const angle = i * Math.PI / 3;
       blades.push(new THREE.BoxGeometry(0.65, 2.2, 0.08).translate(0, 2.3, 0).rotateZ(angle));
     }
-    this.addMergedDecoration(blades, ARENA_CREAM, this.windmillRotor);
-    const hub = new THREE.Mesh(this.track(new THREE.CylinderGeometry(0.35, 0.35, 0.2, 10).rotateX(Math.PI / 2)), this.track(new THREE.MeshStandardMaterial({ color: ARENA_ORANGE, roughness: 0.8 })));
+    this.addMergedDecoration(blades, FARM_CREAM, this.windmillRotor);
+    const hub = new THREE.Mesh(this.track(new THREE.CylinderGeometry(0.35, 0.35, 0.2, 10).rotateX(Math.PI / 2)), this.track(new THREE.MeshStandardMaterial({ color: FARM_RUST, roughness: 0.8 })));
     this.windmillRotor.add(hub);
     this.root.add(this.windmillRotor);
 
     // One high sign beyond the fence reads from the menu's orbit and from both teams.
     for (const side of [-1, 1]) dark.push(new THREE.BoxGeometry(0.24, 7, 0.24).translate(side * 5.6, 3.5, -edge - 8));
     dark.push(new THREE.BoxGeometry(12.7, 3.9, 0.2).translate(0, 6.4, -edge - 8));
-    this.addMergedDecoration(dark, ARENA_INK);
-    this.addMergedDecoration(cream, ARENA_CREAM);
-    this.addMergedDecoration(orange, 0xc46545);
+    this.addMergedDecoration(dark, FARM_DARK);
+    this.addMergedDecoration(cream, FARM_CREAM);
+    this.addMergedDecoration(rust, FARM_RUST);
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 320;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#f9e9c8';
+    ctx.fillStyle = '#e6dcc4';
     ctx.fillRect(0, 0, 1024, 320);
-    ctx.fillStyle = '#f47b35';
-    ctx.fillRect(0, 0, 20, 320);
-    ctx.fillRect(1004, 0, 20, 320);
-    ctx.fillStyle = '#283b3f';
+    ctx.fillStyle = '#2b2a24';
     ctx.textAlign = 'center';
     ctx.font = '900 120px system-ui, sans-serif';
-    ctx.fillText('THE COOP', 512, 158);
-    ctx.font = '700 31px system-ui, sans-serif';
-    ctx.fillText('SMALL BIRDS. BIG ENERGY.', 512, 225);
+    ctx.fillText('THE COOP', 512, 202);
     const texture = this.track(new THREE.CanvasTexture(canvas));
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = this.maxAnisotropy;
@@ -766,7 +727,7 @@ export class World {
     const width = alongZ ? b.w : b.d;
     const paint = solid(b.color ?? 0xd84343, { roughness: 0.3, flat: false });
     g.add(part(box(width, 0.7, length), paint, 0, 0.55, 0));
-    g.add(part(box(width * 0.9, 0.55, length * 0.5), solid(0x263238, { roughness: 0.1, metal: true }), 0, 1.1, length * 0.05));
+    g.add(part(box(width * 0.9, 0.55, length * 0.5), solid(0x2b2d28, { roughness: 0.1, metal: true }), 0, 1.1, length * 0.05));
     for (const sz of [-1, 1]) {
       // Headlights at the front, tail lights at the back.
       for (const sx of [-1, 1]) g.add(part(box(0.3, 0.14, 0.04), solid(sz < 0 ? 0xfff6c8 : 0xc62828, { roughness: 0.2 }), sx * (width / 2 - 0.3), 0.7, sz * (length / 2 + 0.01)));
@@ -779,6 +740,8 @@ export class World {
       }
     }
     if (!alongZ) g.rotation.y = Math.PI / 2;
+    // A van is a tall car.
+    g.scale.y = b.h / CAR_HEIGHT;
     g.position.set(b.x, b.y ?? 0, b.z);
     g.traverse((o) => (o.receiveShadow = true));
     this.root.add(g);
@@ -828,8 +791,9 @@ export class World {
       this.surface('trees', this.track(new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 }))),
       count,
     );
-    // Rounded, faceted orchard crowns suit the playful farm and stay well beyond the fence.
-    const crownGeometry = this.track(new THREE.DodecahedronGeometry(1.8, 0).scale(1, 0.92, 1));
+    // Orchard crowns, or firs in the snow.
+    const firs = this.map.ground === 'snow';
+    const crownGeometry = this.track(firs ? new THREE.ConeGeometry(1.5, 5.2, 7).translate(0, 0.6, 0) : new THREE.DodecahedronGeometry(1.8, 0).scale(1, 0.92, 1));
     const leaves = new THREE.InstancedMesh(crownGeometry, this.surface('trees', this.track(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }))), count);
     const matrix = new THREE.Matrix4();
     const position = new THREE.Vector3();
@@ -854,7 +818,7 @@ export class World {
       scale.setScalar(s);
       trunks.setMatrixAt(i, matrix.compose(position.set(x, 1 * s, z), rotation, scale));
       leaves.setMatrixAt(i, matrix.compose(position.set(x, 3.8 * s, z), rotation, scale));
-      leaves.setColorAt(i, color.setHSL(0.18 + rand() * 0.1, 0.38, 0.29 + rand() * 0.14));
+      leaves.setColorAt(i, firs ? color.setHSL(0.2 + rand() * 0.06, 0.16, 0.16 + rand() * 0.07) : color.setHSL(0.16 + rand() * 0.06, 0.28, 0.27 + rand() * 0.12));
     }
     trunks.castShadow = leaves.castShadow = true;
     leaves.receiveShadow = true;
@@ -873,8 +837,8 @@ function groundGeometry(): THREE.BufferGeometry {
   const colors = new Float32Array(pos.count * 3);
   const rand = mulberry32(5);
   const blobs = Array.from({ length: 6 }, () => ({ fx: 0.02 + rand() * 0.06, fz: 0.02 + rand() * 0.06, phase: rand() * 10 }));
-  const lush = new THREE.Color(0.86, 1, 0.84);
-  const dry = new THREE.Color(1.12, 1.06, 0.78);
+  const lush = new THREE.Color(0.94, 1, 0.88);
+  const dry = new THREE.Color(1.12, 1.04, 0.84);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);

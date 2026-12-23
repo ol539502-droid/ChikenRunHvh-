@@ -5,7 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { MAPS, damp, wrapAngle, type Appearance, type JoinSuccess, type MapId, type WeaponId } from '@game/shared';
+import { MAPS, type Appearance, type JoinSuccess, type MapId, type WeaponId } from '@game/shared';
 import type { Network } from '../net/Network';
 import { watchSettings, type Quality } from '../settings';
 import { Hud } from '../ui/Hud';
@@ -15,8 +15,9 @@ import { baseFov } from './CameraRig';
 import { GameSession, type DevHooks } from './GameSession';
 import { Input } from './Input';
 import { Chicken } from './models/Chicken';
-import { defaultLook, desertLook, menuLook, nightLook, type WorldLook, bloodMoonLook } from './look';
-import { SUN_DIRECTION, Sky } from './Sky';
+import { ChickenIdle } from './models/ChickenIdle';
+import { defaultLook, mapLook, type WorldLook, bloodMoonLook } from './look';
+import { Sky } from './Sky';
 import { World } from './World';
 
 /** Clamp long frames (tab switches, breakpoints) so the simulation doesn't try to catch up for seconds. */
@@ -24,21 +25,26 @@ import { World } from './World';
 const DAY_VIEW = 400;
 const NIGHT_VIEW = 48;
 const MAX_FRAME_DT = 0.25;
-const PREVIEW_SPOT = new THREE.Vector3(31.25, 5.9, 5.9375);
 const DEFAULT_LOOK_KEY = JSON.stringify(defaultLook());
 
-const SHOWCASE_MAP: MapId = 'mirage';
-/** Title screen and shop: the chickens are drawn on their own layer, sharp, over a soft half-size background. */
-const MENU_LAYER = 1;
-const MENU_BG_SCALE = 0.5;
-/** Frame cap outside a match (the fly-over before an account loads gets half of it). */
+/** Behind the title screen and the shop: a bare wall in the sun (MenuStage). */
+const SHOWCASE_MAP: MapId = 'lobby';
+/** The menu's shadows only have to cover a few metres, so they're crisp. */
+const STAGE_SHADOW = 3.2;
+const STAGE_FOCUS = new THREE.Vector3(0.4, 0.8, -0.8);
+/** Frame cap outside a match. */
 const MENU_FPS = 60;
-/** Where party members stand, from the camera's view: right (x) and back (z) of your chicken, and a head start in the idle loop (t). */
+/** The menu camera: how far away and how high, the height it looks at, and how far the chicken stands to the right (share of the half-width). */
+const MENU_SHOT = { dist: 3.4, height: 0.885, look: 0.885, side: 0.28 };
+const MENU_SHOT_TALL = { dist: 3.5, height: 0.9, look: 0.36, side: 0 };
+/** How far the chicken stands turned away from the camera: towards the words beside it. */
+const STANCE = -0.42;
+/** Where party members stand: right (x) and back (z) of your chicken, and which way they face. */
 const PARTY_SLOTS = [
-  { x: 0.85, z: -0.9, yaw: 0.15, t: 3.1 },
-  { x: -0.8, z: -0.9, yaw: 0.45, t: 6.7 },
-  { x: 1.55, z: -1.9, yaw: 0.05, t: 9.9 },
-  { x: -1.45, z: -1.9, yaw: 0.55, t: 12.3 },
+  { x: 0.88, z: -0.55, yaw: -0.55 },
+  { x: -0.86, z: -0.6, yaw: 0.1 },
+  { x: 1.62, z: -0.75, yaw: -0.65 },
+  { x: 0.4, z: -0.95, yaw: -0.3 },
 ] as const;
 
 interface QualityPreset {
@@ -71,7 +77,7 @@ export interface SessionCallbacks {
   onClosed: (reason: string) => void;
 }
 
-/** Owns the renderer, scene and main loop. Shows a fly-over (or the customize preview) between matches. */
+/** Owns the renderer, scene and main loop. Shows your chicken (menu or shop) between matches. */
 export class Game {
   readonly input: Input;
   readonly audio = new AudioEngine();
@@ -91,7 +97,7 @@ export class Game {
   private envScene: THREE.Scene;
   /** What the developer World tab set (white tints = unchanged), and what the map looks like by itself. */
   private userLook: WorldLook = defaultLook();
-  private baseLook: WorldLook = SHOWCASE_MAP === 'mirage' ? desertLook() : defaultLook();
+  private baseLook: WorldLook = mapLook(SHOWCASE_MAP);
   /** Zombie Apocalypse Blood Moon: 0 (normal night) to 1 (crimson). */
   private bloodMoon = 0;
   /** Inside a story event level: its own light (null: the map's). */
@@ -105,33 +111,28 @@ export class Game {
   private composer: EffectComposer | null = null;
   private session: GameSession | null = null;
   private preview: Chicken | null = null;
+  private previewIdle: ChickenIdle | null = null;
+  private previewYaw = STANCE;
   private lastFrameTime: number | null = null;
-  private idleAngle = 0.7;
-  /** The player's chicken for the title screen (set by the app); null = just the fly-over. */
+  /** The player's chicken for the title screen (set by the app once the account is known). */
   private showcaseAppearance: Appearance | null = null;
   private showcaseWeapon: WeaponId = 'rifle';
-  private showcase: {
-    chicken: Chicken;
-    clock: number;
-  } | null = null;
-  /** Title-screen framing: distance, camera and target heights, and how far right of the chicken the camera sits (share of the half-width). */
-  readonly menuShot = { dist: 4.6, height: 1, look: 0.75, side: 0.2, yaw: 0 };
-  /** Set by the app: something covers the whole menu (a dialog, the News page), so nothing needs drawing. */
+  private showcase: Chicken | null = null;
+  /** Everyone on the title screen: you first, then your party. */
+  private idles: ChickenIdle[] = [];
+  private menuClock = 0;
+  /** The title-screen camera gives a little with the mouse. */
+  private readonly lean = { x: 0, y: 0, vx: 0, vy: 0 };
+  private readonly mouse = { x: 0, y: 0, inside: false, dragging: false };
+  /** The title screen shows 'Searching': the chicken shoulders its gun. */
+  menuReady = false;
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /** Set by the app: a dialog covers the menu, so nothing needs drawing. */
   menuCovered: () => boolean = () => false;
-  /** Title screen: where your chicken's feet are on screen (0..1 of the width and height), for the name plate under it. */
-  onMenuAnchor: ((x: number, y: number) => void) | null = null;
-  private menuFx: { target: THREE.WebGLRenderTarget; material: THREE.ShaderMaterial; scene: THREE.Scene; camera: THREE.OrthographicCamera } | null = null;
-  private menuLightsFor: World | null = null;
-  /** Map pieces left out of the menu background (Mirage's wall lamps draw as a dark blob beside the chicken). */
-  private menuHidden: THREE.Object3D[] = [];
-  private menuYaw = 0;
-  private menuDragAt = -Infinity;
-  private worldLoaded = false;
   private party: Chicken[] = [];
   private partyLooks: Appearance[] = [];
   private readonly raycaster = new THREE.Raycaster();
-  private readonly anchor = new THREE.Vector3();
-  private readonly bufferSize = new THREE.Vector2();
+  private readonly head = new THREE.Vector3();
   private fpsFrames = 0;
   private fpsWindowStart = 0;
   private readonly shadowFocus = new THREE.Vector3();
@@ -160,11 +161,11 @@ export class Game {
     pmrem.dispose();
 
     this.world = new World(this.scene, MAPS[SHOWCASE_MAP], this.renderer.capabilities.getMaxAnisotropy());
-    this.watchWorld();
     this.input = new Input(canvas);
     this.hud = new Hud(hudContainer);
 
     window.addEventListener('resize', this.resize);
+    window.addEventListener('pointermove', this.menuPointer);
     watchSettings((s) => {
       if (s.quality === this.qualityId) return;
       this.qualityId = s.quality;
@@ -237,7 +238,7 @@ export class Game {
       this.endShowcase();
       this.useMap(SHOWCASE_MAP);
       this.preview = new Chicken(appearance);
-      this.preview.root.position.copy(PREVIEW_SPOT);
+      this.previewIdle = new ChickenIdle(this.preview);
       this.scene.add(this.preview.root);
     }
     this.preview.setAppearance(appearance);
@@ -248,11 +249,13 @@ export class Game {
     if (this.world.map.id === id) return;
     this.world.dispose();
     this.world = new World(this.scene, MAPS[id], this.renderer.capabilities.getMaxAnisotropy());
-    this.watchWorld();
     this.applyQuality(this.quality);
     // Some maps have their own light (the Graveyard is a night).
     const night = id === 'night';
-    this.baseLook = night ? nightLook() : id === 'mirage' ? desertLook() : defaultLook();
+    this.baseLook = mapLook(id);
+    this.sky.setSun(this.world.sunDir);
+    this.sky.root.visible = id !== SHOWCASE_MAP;
+    this.overlaySun.position.copy(this.world.sunDir).multiplyScalar(10);
     // The night: nothing is drawn past the fog (it hides it anyway), and the gun in your hands
     // is lit like the world around it.
     this.camera.far = night ? NIGHT_VIEW : DAY_VIEW;
@@ -264,48 +267,52 @@ export class Game {
     this.applyLook();
   }
 
-  /** The menu waits for the map before drawing it (the app displays map errors itself). */
-  private watchWorld(): void {
-    const world = this.world;
-    this.worldLoaded = false;
-    void world.ready.then(() => {
-      if (world === this.world) this.worldLoaded = true;
-    }, () => undefined);
-  }
-
   /** Title screen: your party members (not you) stand next to your chicken, up to four. */
   setMenuParty(looks: readonly Appearance[]): void {
     this.partyLooks = looks.slice(0, PARTY_SLOTS.length);
     if (!this.showcase) return;
     while (this.party.length > this.partyLooks.length) this.party.pop()!.dispose();
+    this.idles.length = Math.min(this.idles.length, 1 + this.party.length);
     this.partyLooks.forEach((look, i) => {
       let c = this.party[i];
       if (!c) {
         c = new Chicken(look);
         c.setWeapon('rifle');
-        c.headBob = true;
         this.scene.add(c.root);
         this.party.push(c);
+        this.idles.push(new ChickenIdle(c));
       }
       c.setAppearance(look);
     });
   }
 
-  /** Title screen: dragging turns your chicken (it turns back by itself a moment after). */
+  /** Title screen: dragging turns your chicken (it steps back round by itself a moment after). */
   turnMenuChicken(dx: number): void {
-    this.menuYaw = wrapAngle(this.menuYaw + dx * 0.012);
-    this.menuDragAt = performance.now();
+    this.idles[0]?.turn(dx * 0.012);
   }
+
+  private menuPointer = (e: PointerEvent): void => {
+    if (this.session) return;
+    this.mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+    this.mouse.y = 1 - (e.clientY / window.innerHeight) * 2;
+    this.mouse.dragging = e.buttons !== 0;
+    this.mouse.inside = e.pointerType === 'mouse';
+    if (!this.showcase || !this.mouse.inside) return;
+    // Everyone glances at the mouse, each from where they stand.
+    const px = Math.hypot(e.movementX, e.movementY);
+    [this.showcase, ...this.party].forEach((c, i) => {
+      const head = this.head.copy(c.root.position).setY(1.3).project(this.camera);
+      this.idles[i]?.pointer(this.mouse.x - head.x, this.mouse.y - head.y, px);
+    });
+  };
 
   /** Title screen: a click on your chicken makes it cluck and flap. Returns whether it was hit. */
   pokeMenuChicken(clientX: number, clientY: number): boolean {
-    const s = this.showcase;
-    if (!s || this.session) return false;
+    if (!this.showcase || this.session) return false;
     const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
-    this.raycaster.layers.set(MENU_LAYER);
-    if (this.raycaster.intersectObject(s.chicken.root, true).length === 0) return false;
-    s.chicken.react(s.clock);
+    if (this.raycaster.intersectObject(this.showcase.root, true).length === 0) return false;
+    this.idles[0]!.react();
     // Your own cluck recording; the built-in cluck if it can't load.
     void this.audio.playFile(MENU_CLUCK_FILE, 0.9).then((played) => {
       if (!played) this.audio.play('cluck', undefined, 0.9);
@@ -313,73 +320,69 @@ export class Game {
     return true;
   }
 
-  /** The chicken and equipped weapon shown in the lobby; null for a plain fly-over. */
+  /** The chicken and equipped weapon shown on the title screen. */
   setMenuChicken(appearance: Appearance | null, weapon: WeaponId = 'rifle'): void {
     this.showcaseAppearance = appearance;
     this.showcaseWeapon = weapon;
     if (this.showcase) {
-      this.showcase.chicken.setAppearance(this.showcaseLook(appearance));
-      this.showcase.chicken.setWeapon(weapon);
+      if (appearance) this.showcase.setAppearance(appearance);
+      this.showcase.setWeapon(weapon);
     }
-  }
-
-  private showcaseLook(appearance: Appearance | null): Appearance {
-    return appearance ?? { skin: 'white', hat: 'none', beak: 'orange', shoes: 'none' };
   }
 
   private endShowcase(): void {
     if (!this.showcase) return;
-    this.showcase.chicken.dispose();
+    this.showcase.dispose();
     this.showcase = null;
     for (const c of this.party) c.dispose();
     this.party = [];
+    this.idles = [];
   }
 
-  private updateShowcase(dt: number): void {
+  private updateShowcase(dt: number, appearance: Appearance): void {
     if (!this.showcase) {
-      const chicken = new Chicken(this.showcaseLook(this.showcaseAppearance));
-      chicken.setWeapon(this.showcaseWeapon);
-      chicken.headBob = true;
-      this.scene.add(chicken.root);
       this.useMap(SHOWCASE_MAP);
-      this.showcase = { chicken, clock: 0 };
+      this.showcase = new Chicken(appearance);
+      this.showcase.setWeapon(this.showcaseWeapon);
+      this.scene.add(this.showcase.root);
+      this.idles = [new ChickenIdle(this.showcase)];
       this.setMenuParty(this.partyLooks);
     }
-    const s = this.showcase;
-    s.clock += dt;
-    // Let go of a drag and the chicken slowly turns back to face you.
-    if (performance.now() - this.menuDragAt > 2500) this.menuYaw = damp(this.menuYaw, 0, 1.6, dt);
-
-    s.chicken.root.position.copy(PREVIEW_SPOT);
-    s.chicken.animate(dt, 0, true);
-    s.chicken.menuEmote(s.clock);
-    s.chicken.root.rotation.y = Math.PI + 0.3 + Math.sin(s.clock * 0.35) * 0.035 + this.menuYaw;
-    const fov = this.camera.aspect < 1 ? 50 : 40;
+    const still = this.calm.matches;
+    const stage = this.world.stage!;
+    stage.still = still;
+    const tall = this.camera.aspect < 1;
+    const fov = tall ? 50 : 40;
     if (this.camera.fov !== fov) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
-    // Far enough back that the whole chicken stands in the lobby, like a CS agent; on wide
-    // screens the camera sits a little to the right, so the chicken stands left of centre.
-    const shot = this.menuShot;
-    const halfWidth = Math.tan((fov * Math.PI) / 360) * this.camera.aspect * shot.dist;
-    const side = this.camera.aspect < 1 ? 0 : shot.side * halfWidth;
-    const fx = Math.sin(shot.yaw), fz = Math.cos(shot.yaw);
-    const rx = fz, rz = -fx;
-    this.camera.position.set(PREVIEW_SPOT.x + fx * shot.dist + rx * side, PREVIEW_SPOT.y + shot.height, PREVIEW_SPOT.z + fz * shot.dist + rz * side);
-    this.camera.lookAt(PREVIEW_SPOT.x + rx * side, PREVIEW_SPOT.y + shot.look, PREVIEW_SPOT.z + rz * side);
-    this.party.forEach((c, i) => {
-      const slot = PARTY_SLOTS[i]!;
-      c.root.position.set(PREVIEW_SPOT.x + rx * slot.x + fx * slot.z, PREVIEW_SPOT.y, PREVIEW_SPOT.z + rz * slot.x + fz * slot.z);
+    // The camera breathes a few millimetres and leans a little with the mouse, never enough to
+    // notice by itself: it's what makes the wall and the chicken two separate things.
+    const t = (this.menuClock += dt);
+    const l = this.lean;
+    const follow = this.mouse.inside && !this.mouse.dragging && !still;
+    const step = Math.min(dt, 1 / 30);
+    l.vx += ((follow ? this.mouse.x * 0.09 : 0) - l.x) * 16 * step - l.vx * 8 * step;
+    l.vy += ((follow ? this.mouse.y * 0.04 : 0) - l.y) * 16 * step - l.vy * 8 * step;
+    l.x += l.vx * step;
+    l.y += l.vy * step;
+    const drift = still ? 0 : 1;
+    const shot = tall ? MENU_SHOT_TALL : MENU_SHOT;
+    const dist = shot.dist + (this.party.length > 0 ? 1 : 0);
+    const side = -shot.side * Math.tan((fov * Math.PI) / 360) * this.camera.aspect * dist;
+    this.camera.position.set(
+      side + l.x + drift * (0.008 * Math.sin(0.37 * t) + 0.004 * Math.sin(0.83 * t + 1.3)),
+      shot.height + l.y + drift * (0.005 * Math.sin(0.29 * t + 2) + 0.003 * Math.sin(0.71 * t)),
+      dist,
+    );
+    this.camera.lookAt(side, shot.look, 0);
+    [this.showcase, ...this.party].forEach((c, i) => {
+      const slot = i > 0 ? PARTY_SLOTS[i - 1]! : { x: 0, z: 0, yaw: STANCE };
+      c.root.position.set(slot.x, 0, slot.z);
       c.animate(dt, 0, true);
-      c.menuEmote(s.clock + slot.t);
-      c.root.rotation.y = Math.PI + shot.yaw + slot.yaw;
+      this.idles[i]!.update(dt, slot.yaw, { camera: Math.atan2(side - slot.x, dist - slot.z), ready: this.menuReady, wind: stage.wind, still });
     });
-    if (this.onMenuAnchor) {
-      this.camera.updateMatrixWorld();
-      const p = this.anchor.copy(PREVIEW_SPOT).project(this.camera);
-      this.onMenuAnchor((p.x + 1) / 2, (1 - p.y) / 2);
-    }
   }
 
   /** Developer World tab: surface colours, sky, fog and light. Kept across map changes. */
@@ -391,20 +394,20 @@ export class Game {
   private applyLook(): void {
     // An untouched World tab means "the map's own look". The menus always use their own warm
     // look: World tab colours (saved in this browser) are for matches only.
-    const own = !this.session ? (this.world.map.id === SHOWCASE_MAP ? menuLook() : this.baseLook) : JSON.stringify(this.userLook) === DEFAULT_LOOK_KEY ? this.baseLook : this.userLook;
+    const own = !this.session ? this.baseLook : JSON.stringify(this.userLook) === DEFAULT_LOOK_KEY ? this.baseLook : this.userLook;
     const tinted = this.bloodMoon > 0 ? bloodMoonLook(own, this.bloodMoon) : own;
     const look = this.zoneLook ? { ...tinted, ...this.zoneLook } : tinted;
     const lookKey = JSON.stringify(look);
     if (lookKey === this.lookKey) return;
     this.lookKey = lookKey;
     this.world.setLook(look);
-    this.sky.setColors(look.zenith, look.horizon);
+    this.sky.setColors(look.zenith, look.horizon, look.bounce ?? '#7d735c');
     this.sky.setClouds(look.clouds);
     this.renderer.toneMappingExposure = look.exposure;
     this.scene.environmentIntensity = 0.9 * look.ambient;
     this.overlay.environmentIntensity = this.scene.environmentIntensity;
     // The sky also lights the scene; re-bake that lighting once the colours settle.
-    const key = `${look.zenith}|${look.horizon}|${look.clouds}`;
+    const key = `${look.zenith}|${look.horizon}|${look.clouds}|${look.bounce}|${this.world.map.sun}`;
     if (key !== this.skyKey) {
       this.skyKey = key;
       window.clearTimeout(this.rebakeTimer);
@@ -440,7 +443,7 @@ export class Game {
         else if (m) m.needsUpdate = true;
       });
     }
-    const bloom = preset.bloom && !this.world.map.mesh;
+    const bloom = preset.bloom && !this.world.map.mesh && !this.world.stage;
     if (bloom && !this.composer) this.composer = this.createComposer();
     if (!bloom && this.composer) {
       this.composer.dispose();
@@ -450,7 +453,7 @@ export class Game {
   }
 
   private applyWorldQuality(): void {
-    this.world.setShadows({ mapSize: this.quality.shadowMap, extent: this.quality.shadowExtent });
+    this.world.setShadows({ mapSize: this.quality.shadowMap, extent: this.world.stage ? STAGE_SHADOW : this.quality.shadowExtent });
     // The night map is big and foggy: a third of the grass looks the same and draws much faster.
     this.world.setDetail(this.quality.foliage * (this.world.map.id === 'night' ? 0.35 : 1));
     this.world.setAmbient(this.quality.envLight);
@@ -472,13 +475,10 @@ export class Game {
   }
 
   private frame = (time: number): void => {
-    // Nothing to draw: a hidden tab, or a menu covered by a dialog or the News page.
-    if (document.hidden || (!this.session && this.menuCovered())) { this.lastFrameTime = null; this.fpsFrames = this.fpsWindowStart = 0; return; }
-    // The menus need fewer draws (the fly-over before an account loads fewer still); a match keeps the display's refresh rate.
-    const cap = this.session ? 0 : this.preview || this.showcaseAppearance ? MENU_FPS : MENU_FPS / 2;
-    if (cap && this.lastFrameTime !== null && time - this.lastFrameTime < 1000 / cap - 0.5) return;
-    // The menu shows before Mirage has loaded; it draws once the map is there.
-    if (!this.session && !this.worldLoaded) return;
+    // Nothing to draw: a hidden tab, a menu under a dialog, or no account yet.
+    if (document.hidden || (!this.session && (this.menuCovered() || !(this.preview || this.showcaseAppearance)))) { this.lastFrameTime = null; this.fpsFrames = this.fpsWindowStart = 0; return; }
+    // The menus don't need more than this; a match keeps the display's refresh rate.
+    if (!this.session && this.lastFrameTime !== null && time - this.lastFrameTime < 1000 / MENU_FPS - 0.5) return;
     const dt = this.lastFrameTime === null ? 0 : Math.min((time - this.lastFrameTime) / 1000, MAX_FRAME_DT);
     this.lastFrameTime = time;
     this.renderer.info.reset();
@@ -486,15 +486,13 @@ export class Game {
 
     if (this.session) this.session.update(dt, this.fps);
     else if (this.preview) this.updatePreview(dt);
-    else if (this.showcaseAppearance) this.updateShowcase(dt);
-    else this.updateIdleCamera(dt);
+    else this.updateShowcase(dt, this.showcaseAppearance!);
     const updateMs = performance.now() - frameStart;
 
     this.sky.update(this.camera, dt);
     this.world.update(dt, this.camera.position);
-    this.world.updateShadows(this.session ? this.focusAhead() : this.preview?.root.position ?? this.showcase?.chicken.root.position ?? null);
-    if (!this.session && (this.preview || this.showcase)) this.renderMenu();
-    else if (this.composer && !nativeOn(this.session?.hvhVisuals??null,'Visuals.Effects.disablePostProcessing')) this.composer.render(dt);
+    this.world.updateShadows(this.session ? this.focusAhead() : STAGE_FOCUS);
+    if (this.composer && !nativeOn(this.session?.hvhVisuals??null,'Visuals.Effects.disablePostProcessing')) this.composer.render(dt);
     else {
       this.renderer.render(this.scene, this.camera);
       this.renderOverlay();
@@ -504,98 +502,6 @@ export class Game {
     this.countFrame(time);
   };
 
-  /**
-   * Title screen and shop: the world at half size, softly blurred (depth of field) and warmly
-   * graded, then the chickens sharp on top. Lighter than drawing the full-size world, and the
-   * low-res map textures don't show.
-   */
-  private renderMenu(): void {
-    const r = this.renderer;
-    const fx = (this.menuFx ??= this.createMenuFx());
-    const size = r.getDrawingBufferSize(this.bufferSize);
-    const w = Math.max(1, Math.round(size.x * MENU_BG_SCALE));
-    const hgt = Math.max(1, Math.round(size.y * MENU_BG_SCALE));
-    if (fx.target.width !== w || fx.target.height !== hgt) fx.target.setSize(w, hgt);
-    (fx.material.uniforms.texel!.value as THREE.Vector2).set(1 / w, 1 / hgt);
-    const chickens = [...this.party, this.showcase?.chicken, this.preview].filter((c): c is Chicken => !!c);
-    // Their own layer (re-applied: a new hat or gun adds meshes), still lit by the world's lights and casting its shadows.
-    for (const c of chickens) c.root.traverse((o) => o.layers.set(MENU_LAYER));
-    if (this.menuLightsFor !== this.world) {
-      this.menuLightsFor = this.world;
-      this.menuHidden = [];
-      this.scene.traverse((o) => {
-        const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
-        if (mat && !Array.isArray(mat) && /lamp[\\/]lamp_diffuse/i.test(mat.name)) this.menuHidden.push(o);
-        const light = o as THREE.DirectionalLight;
-        if (!light.isLight) return;
-        light.layers.enable(MENU_LAYER);
-        light.shadow?.camera.layers.enable(MENU_LAYER);
-      });
-    }
-    for (const o of this.menuHidden) o.visible = false;
-    r.setRenderTarget(fx.target);
-    r.render(this.scene, this.camera);
-    r.setRenderTarget(null);
-    for (const o of this.menuHidden) o.visible = true;
-    r.render(fx.scene, fx.camera);
-    // The shadow maps from the world pass are reused.
-    const shadows = r.shadowMap.autoUpdate;
-    r.shadowMap.autoUpdate = false;
-    // (A colour background would clear the screen even with autoClear off.)
-    const background = this.scene.background;
-    this.scene.background = null;
-    this.camera.layers.set(MENU_LAYER);
-    r.autoClear = false;
-    r.clearDepth();
-    r.render(this.scene, this.camera);
-    r.autoClear = true;
-    this.scene.background = background;
-    this.camera.layers.set(0);
-    r.shadowMap.autoUpdate = shadows;
-  }
-
-  private createMenuFx(): NonNullable<Game['menuFx']> {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-    const material = new THREE.ShaderMaterial({
-      uniforms: { map: { value: target.texture }, texel: { value: new THREE.Vector2(1, 1) } },
-      vertexShader: /* glsl */ `
-        varying vec2 vUv;
-        void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D map;
-        uniform vec2 texel;
-        varying vec2 vUv;
-        void main() {
-          // A soft disc blur of the half-size world.
-          vec3 c = vec3(0.0);
-          float total = 0.0;
-          for (int x = -2; x <= 2; x++) {
-            for (int y = -2; y <= 2; y++) {
-              float w = 1.0 / (1.0 + float(x * x + y * y));
-              c += texture2D(map, vUv + vec2(float(x), float(y)) * texel * 1.4).rgb * w;
-              total += w;
-            }
-          }
-          c /= total;
-          // Warm grade and a light vignette.
-          c *= vec3(1.06, 1.0, 0.9);
-          c *= 1.0 - smoothstep(0.38, 0.9, length((vUv - 0.5) * vec2(1.0, 0.8))) * 0.3;
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }
-      `,
-      depthTest: false,
-      depthWrite: false,
-    });
-    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-    quad.frustumCulled = false;
-    const scene = new THREE.Scene();
-    scene.add(quad);
-    return { target, material, scene, camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
-  }
-
   /** The first-person gun on top of the world, lit like the world. */
   private readonly overlayHemi = new THREE.HemisphereLight(0xcfe8ff, 0x4f6b32, 0.9);
   private readonly overlaySun = new THREE.DirectionalLight(0xfff0d8, 2.2);
@@ -603,7 +509,6 @@ export class Game {
   private setupOverlay(): void {
     this.overlay.add(this.overlayHemi);
     const sun = this.overlaySun;
-    sun.position.copy(SUN_DIRECTION).multiplyScalar(10);
     this.overlay.add(sun, sun.target);
     this.overlay.environment = this.environment;
     this.overlay.environmentIntensity = this.scene.environmentIntensity;
@@ -626,26 +531,22 @@ export class Game {
     return this.shadowFocus.copy(this.camera.position).addScaledVector(this.forward, this.quality.shadowExtent * 0.45).setY(0);
   }
 
-  private updateIdleCamera(dt: number): void {
-    this.idleAngle += dt * 0.05;
-    const r = this.world.map.halfSize * 1.15;
-    this.camera.position.set(Math.cos(this.idleAngle) * r, r * 0.5, Math.sin(this.idleAngle) * r);
-    this.camera.lookAt(0, 1, 0);
-    this.syncFov();
-  }
-
   private updatePreview(dt: number): void {
     const chicken = this.preview!;
-    chicken.root.rotation.y += dt * 0.6;
+    // It turns slowly so you see all of it, and keeps an eye on you while it does.
+    this.previewYaw += dt * 0.4;
     chicken.animate(dt, 0, true);
+    const stage = this.world.stage!;
+    stage.still = this.calm.matches;
+    this.previewIdle!.update(dt, this.previewYaw, { camera: 0, ready: false, wind: stage.wind, still: stage.still });
     this.syncFov();
     // Frame the chicken on the right side of wide screens, leaving room for the shop panel.
     const dist = 3.6;
     const aspect = this.camera.aspect;
     const halfFov = Math.atan(Math.tan(((this.camera.fov / 2) * Math.PI) / 180) * aspect);
     const shift = aspect > 1.1 ? dist * Math.tan(halfFov) * 0.42 : 0;
-    this.camera.position.set(PREVIEW_SPOT.x - shift, PREVIEW_SPOT.y + 1.2, PREVIEW_SPOT.z + dist);
-    this.camera.lookAt(PREVIEW_SPOT.x - shift, PREVIEW_SPOT.y + 0.85, PREVIEW_SPOT.z);
+    this.camera.position.set(-shift, 1.2, dist);
+    this.camera.lookAt(-shift, 0.85, 0);
   }
 
   /** Outside a match nothing zooms, so the camera just follows the FOV setting. */

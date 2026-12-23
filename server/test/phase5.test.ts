@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
-import { BLOCK_ID_BASE, BUGGY, MAPS, PLAYER, SIM_DT, blockAabb, stepPlayer, type InputFrame } from '@game/shared';
+import { BLOCK_ID_BASE, BUGGY, MAPS, MODES, PLAYER, SIM_DT, blockAabb, stepPlayer, type InputFrame } from '@game/shared';
 import type { GameRoom } from '../src/rooms/GameRoom';
 import { createRoom } from '../src/rooms/modes';
 import type { ServerPlayer } from '../src/rooms/ServerPlayer';
@@ -102,7 +102,7 @@ describe('bots', () => {
     };
     await sleep(300);
     const bots = [...r.players.values()].filter((p) => p.info.bot);
-    assert.equal(bots.length, 3, 'tops up to 4 players');
+    assert.equal(bots.length, MODES.ffa.fillBots! - 1, 'tops up to a full-feeling match');
     const before = new Map(bots.map((b) => [b.pid, { x: b.state.x, z: b.state.z }]));
     await sleep(2500);
     const moved = bots.filter((b) => Math.hypot(b.state.x - before.get(b.pid)!.x, b.state.z - before.get(b.pid)!.z) > 1);

@@ -107,7 +107,7 @@ export class Foliage {
         const size = 0.5 + rand() * 0.35;
       s.set(size, size * (0.7 + rand() * 0.4), size);
       mesh.setMatrixAt(i, m.compose(p, q, s));
-      mesh.setColorAt(i, color.setHSL(0.2 + rand() * 0.055, 0.4 + rand() * 0.1, 0.35 + rand() * 0.08));
+      mesh.setColorAt(i, color.setHSL(0.17 + rand() * 0.045, 0.24 + rand() * 0.08, 0.36 + rand() * 0.08));
     });
     mesh.receiveShadow = true;
     this.root.add(mesh);

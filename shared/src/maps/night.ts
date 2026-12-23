@@ -214,6 +214,7 @@ const NAV = navGrid(HALF);
 export const NIGHT: MapDef = {
   id: 'night',
   name: 'Graveyard',
+  about: 'A foggy cemetery after dark.',
   halfSize: MAP_HALF,
   grassHalf: HALF,
   ground: 'grass',

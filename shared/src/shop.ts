@@ -5,7 +5,7 @@ import { mulberry32 } from './rng';
 /** How rare an item is (its colour in the shop): from its price, or an upgrade's level. */
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
 
-export const RARITY_COLORS: Record<Rarity, string> = { common: '#9aa3ad', rare: '#3d8bfd', epic: '#a259ff', legendary: '#f5a524' };
+export const RARITY_COLORS: Record<Rarity, string> = { common: '#8c887b', rare: '#6d7a3c', epic: '#b98a35', legendary: '#c9281b' };
 
 export function rarityOf(item: ItemDef): Rarity {
   if (item.slot === 'upgrade') {

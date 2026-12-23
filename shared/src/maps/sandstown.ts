@@ -94,6 +94,7 @@ const COVER: MapBox[] = [
 export const SANDSTOWN: MapDef = {
   id: 'sandstown',
   name: 'Sandstown',
+  about: 'Long sandstone lanes between two bomb sites.',
   halfSize: HALF,
   ground: 'sand',
   boxes: [...BUILDINGS, ...PERIMETER, ...COVER],

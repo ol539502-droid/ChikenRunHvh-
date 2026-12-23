@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { MapId } from '@game/shared';
 /**
  * How the level looks: colour tints for every surface, sky, fog and light. Purely visual and
  * local (the developer menu's World tab edits it); white tints mean "unchanged".
@@ -32,10 +33,34 @@ export interface WorldLook {
   ambient: number;
   exposure: number;
   wireframe: boolean;
+  /** The colour of the light bounced up off the ground (default: grass). */
+  bounce?: string;
 }
 
 export const SURFACES = ['grass', 'ground', 'road', 'crate', 'hay', 'stone', 'brick', 'wood', 'roof', 'concrete', 'metal', 'sandstone', 'fence', 'trees'] as const;
 export type Surface = (typeof SURFACES)[number];
+
+/** Each map's own light: a muted sky, how warm and strong the sun is, and what the ground bounces back. */
+const LIGHT: Partial<Record<MapId, Partial<WorldLook>>> = {
+  farm: { zenith: '#9db0ac', horizon: '#eadfc6', sunColor: '#ffe9c9', sunIntensity: 2.6 },
+  flat: { zenith: '#9db0ac', horizon: '#eadfc6', sunColor: '#ffe9c9', sunIntensity: 2.6 },
+  town: { zenith: '#9db0ac', horizon: '#eadfc6', sunColor: '#ffe9c9', sunIntensity: 2.6 },
+  vineyard: { zenith: '#a4b0a4', horizon: '#eedfbf', sunColor: '#ffe2b8', sunIntensity: 2.8 },
+  sandstown: { zenith: '#a9b5ae', horizon: '#e3d6bd', sunColor: '#ffe3b8', sunIntensity: 3, bounce: '#a08c66' },
+  cloister: { zenith: '#a9b5ae', horizon: '#e3d6bd', sunColor: '#ffe3b8', sunIntensity: 2.9, bounce: '#a08c66' },
+  quarry: { zenith: '#b0b7ae', horizon: '#e6dcc8', sunColor: '#fff0d6', sunIntensity: 2.7, bounce: '#a69a80' },
+  harbor: { zenith: '#a3aba6', horizon: '#d9d6cc', sunColor: '#fff1de', sunIntensity: 2.1 },
+  frostbite: { zenith: '#b4bab6', horizon: '#e9e6df', sunColor: '#ffe7c8', sunIntensity: 2.1, bounce: '#b8b2a6', clouds: 1.4, fog: 0.8 },
+  factory: { zenith: '#a6a9a1', horizon: '#dad3c4', sunColor: '#fff0d8', sunIntensity: 2.3 },
+};
+
+/** What a map looks like by itself. */
+export function mapLook(id: MapId): WorldLook {
+  if (id === 'night') return nightLook();
+  if (id === 'mirage') return desertLook();
+  if (id === 'lobby') return menuLook();
+  return { ...defaultLook(), ...LIGHT[id] };
+}
 
 /** The Graveyard (Zombie Apocalypse): a dark, foggy night. */
 export function nightLook(): WorldLook {
@@ -68,12 +93,12 @@ export function nightLook(): WorldLook {
   };
 }
 
-/** Mirage: hard desert sun, a weaker sky fill (it washed the stone out) and a long view. */
-/** The title screen and shop on Mirage: a clear, warm late-afternoon sky. */
+/** The title screen and shop: low warm sun, and soft grey light everywhere else. */
 export function menuLook(): WorldLook {
-  return { ...desertLook(), zenith: '#2b74cf', horizon: '#a9cfee', sunColor: '#ffd9a8', clouds: 0.5 };
+  return { ...defaultLook(), zenith: '#dedcd6', horizon: '#e9e5dc', bounce: '#a8a49a', clouds: 0, sunColor: '#ffedd4', sunIntensity: 2.5, ambient: 0.85, exposure: 1 };
 }
 
+/** Mirage: hard desert sun, a weaker sky fill (it washed the stone out) and a long view. */
 export function desertLook(): WorldLook {
   return {
     ...defaultLook(),

@@ -3,12 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHICKEN_POSE, chickenHeadPose, bodyScale, PLAYER, TEAM_COLORS, clamp, damp, getItem, type Appearance, type Team, type WeaponId, type ZombieKind } from '@game/shared';
 import { buildGun, type GunModel } from './Guns';
 import { buildHat } from './Hats';
+import type { ChickenRig } from './ChickenIdle';
 import { animateMonkey, buildMonkey, type MonkeyModel } from './Monkey';
 import { CLASSIC_MONKEY_SKIN } from '@game/shared';
 import { box, cone, cylinder, part, solid, sphere } from './materials';
 
-/** How long the title-screen click reaction lasts. */
-const REACT_SECONDS = 0.8;
 /** How long a third-person melee swing takes. */
 const SWING_SECONDS = 0.3;
 /** How long a third-person inspect takes (same as first person). */
@@ -74,6 +73,8 @@ const GEO = {
   wingR: wingGeometry(1),
   comb: combGeometry(),
   wattle: sphere(0.05, 12, 10),
+  /** Eyelids (menu only): a half shell that turns down over the eye. */
+  lid: new THREE.SphereGeometry(0.074, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
   earlobe: sphere(0.045, 10, 8),
   thigh: sphere(0.12, 14, 10),
   toes: toesGeometry(),
@@ -221,6 +222,9 @@ const DEATH_SHRINK = 0.25;
 
 /** Head-top position (where hats sit), relative to the feet. */
 const HEAD_TOP = new THREE.Vector3(0, 1.47, -0.32);
+/** Pivots of the tail fan and the wattles. */
+const TAIL_ROOT = new THREE.Vector3(0, 0.95, 0.32);
+const WATTLE_ROOT = new THREE.Vector3(0, 1.135, -0.51);
 const NECK_REST = new THREE.Vector3(0, CHICKEN_POSE.neckHeight, -CHICKEN_POSE.neckForward);
 
 /**
@@ -242,6 +246,8 @@ export class Chicken {
   private readonly wingL = new THREE.Group();
   private readonly wingR = new THREE.Group();
   private readonly gunPivot = new THREE.Group();
+  /** What the menu's idle animation moves (ChickenIdle); matches leave the extra joints at rest. */
+  readonly rig: ChickenRig;
   private readonly jetpack = new THREE.Group();
   private readonly flames: THREE.Mesh[] = [];
   private readonly combs: THREE.Mesh[] = [];
@@ -267,10 +273,6 @@ export class Chicken {
 
   private time = Math.random() * 10;
   private walkPhase = 0;
-  /** Let the head bob while running (only for chickens that aren't in a match). */
-  headBob = false;
-  /** Title screen: when the last click reaction started (on the menu's idle clock). */
-  private reactAt = -Infinity;
   private walkBlend = 0;
   private flapBlend = 0;
   private deadTime = -1;
@@ -316,10 +318,18 @@ export class Chicken {
     lower.scale.set(1.1, 1, 0.6);
     lower.rotation.x = -Math.PI / 2 + 0.22;
     this.beaks.push(upper, lower);
-    const wattles = [-1, 1].map((side) => {
-      const w = part(GEO.wattle, MAT.red, side * 0.035, 1.07, -0.52);
+    const wattles = new THREE.Group();
+    wattles.position.copy(WATTLE_ROOT);
+    for (const side of [-1, 1]) {
+      const w = part(GEO.wattle, MAT.red, side * 0.035 - WATTLE_ROOT.x, 1.07 - WATTLE_ROOT.y, -0.52 - WATTLE_ROOT.z);
       w.scale.set(0.75, 1.45, 0.8);
-      return w;
+      wattles.add(w);
+    }
+    const lids = [-1, 1].map((side) => {
+      const l = part(GEO.lid, feather, side * 0.143, 1.312, -0.528);
+      l.visible = false;
+      this.featherMeshes.push(l);
+      return l;
     });
     const earlobes = [-1, 1].map((side) => {
       const e = part(GEO.earlobe, MAT.red, side * 0.243, 1.21, -0.3);
@@ -341,14 +351,20 @@ export class Chicken {
     const comb = part(GEO.comb, MAT.red);
     this.combs.push(comb);
     this.headGroup.add(comb);
-    this.headGroup.add(head, upper, lower, ...wattles, ...earlobes, ...eyes);
+    this.headGroup.add(head, upper, lower, wattles, ...earlobes, ...eyes, ...lids);
     // Rotate the head around the neck, not the feet.
     this.headGroup.position.copy(NECK_REST);
     for (const child of this.headGroup.children) child.position.sub(NECK_REST);
 
     this.scarf = part(GEO.scarf, MAT.red, 0, 1.03, -0.2);
     this.scarf.rotation.x = Math.PI / 2 - 0.25;
-    this.bodyPivot.add(body, breast, ...tails, sickles, this.scarf);
+    const tail = new THREE.Group();
+    tail.position.copy(TAIL_ROOT);
+    for (const m of [...tails, sickles]) {
+      m.position.sub(TAIL_ROOT);
+      tail.add(m);
+    }
+    this.bodyPivot.add(body, breast, tail, this.scarf);
     // Keep the physical head stable while the decorative body feathers bob during a walk.
     this.pose.add(this.headGroup);
     for (const side of [-1, 1]) {
@@ -411,6 +427,12 @@ export class Chicken {
     this.blob.renderOrder = 1;
     this.blob.visible = Chicken.blobShadows;
     this.root.add(this.pose, this.blob);
+
+    this.rig = {
+      pose: this.pose, bodyPivot: this.bodyPivot, headGroup: this.headGroup, neckHeight: NECK_REST.y, hipHeight: this.legL.position.y,
+      tail, wattles, wingL: this.wingL, wingR: this.wingR, legL: this.legL, legR: this.legR, gunPivot: this.gunPivot,
+      body, breast, lowerBeak: lower, lowerBeakRest: lower.rotation.x, lids,
+    };
 
     this.setAppearance(appearance);
     this.setTeam(team);
@@ -568,47 +590,6 @@ export class Chicken {
     this.inspectTime = 0;
   }
 
-  /**
-   * Title screen only, called after `animate`: a CS-style lobby idle. The gun rests low across
-   * the body, the weight shifts and the head looks around; every 14 seconds the chicken
-   * shoulders the gun to check an angle, then inspects it, looking down at it.
-   */
-  menuEmote(clock: number): void {
-    const t = clock % 14;
-    const react = clock - this.reactAt;
-    const ease = (a: number, b: number) => {
-      const k = clamp((t - a) / (b - a), 0, 1);
-      return k * k * (3 - 2 * k);
-    };
-    const aim = ease(4, 4.7) * (1 - ease(6.6, 7.3));
-    if (t >= 9 && t < 9.5 && this.inspectTime < 0) this.inspect();
-    const look = this.inspectTime >= 0 ? Math.sin((this.inspectTime / INSPECT_SECONDS) * Math.PI) : 0;
-    const rest = 1 - aim;
-    // Shouldered, it aims off to its right (never at the camera) and looks the same way.
-    this.gunPivot.rotation.set(-0.6 * rest + 0.25 * look, 0.5 * rest - 0.75 * aim, 0.15 * rest);
-    // Resting across the body, the gun is held out in front of the belly instead of inside it.
-    this.gunPivot.position.set(0.3 + 0.08 * rest, 0.95, -0.28 - 0.2 * rest);
-    this.wingL.rotation.x = -0.7 * aim;
-    this.bodyPivot.rotation.z = Math.sin(clock * 0.8) * 0.035 * rest;
-    this.bodyPivot.rotation.x = -0.08 * aim;
-    this.bodyPivot.rotation.y = -0.3 * aim;
-    this.headGroup.rotation.set(-0.35 * look, Math.sin(clock * 0.45) * 0.3 * rest * (1 - look) - 0.35 * look - 0.5 * aim, 0);
-    // Clicked: a little hop with flapping wings, on top of the idle loop.
-    if (react >= 0 && react < REACT_SECONDS) {
-      const k = Math.sin((react / REACT_SECONDS) * Math.PI);
-      const flap = (Math.sin(react * 32) * 0.5 + 0.7) * k;
-      this.wingL.rotation.z = -flap;
-      this.wingR.rotation.z = flap * 0.5;
-      this.bodyPivot.position.y += 0.14 * k;
-      this.headGroup.rotation.x -= 0.35 * k;
-    }
-  }
-
-  /** Title screen: cluck and flap (from `clock`, the menu's idle clock). */
-  react(clock: number): void {
-    this.reactAt = clock;
-  }
-
   setDead(dead: boolean): void {
     if (dead && this.deadTime < 0) {
       this.deadTime = 0;
@@ -669,12 +650,6 @@ export class Chicken {
     this.bodyPivot.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.06 * this.walkBlend + Math.sin(this.time * 2.4) * 0.01 * idle;
     this.bodyPivot.rotation.x = -0.1 * this.walkBlend;
     this.bodyPivot.rotation.z = Math.sin(this.walkPhase) * 0.025 * this.walkBlend;
-    // Title screen only: the head thrusts forward on every step and sways, like a real chicken's.
-    // (In matches the drawn head must stay on the hitbox, so it never moves.)
-    if (this.headBob) {
-      this.headGroup.position.z = NECK_REST.z - Math.cos(this.walkPhase * 2) * 0.07 * this.walkBlend;
-      this.headGroup.rotation.y = Math.sin(this.walkPhase) * 0.1 * this.walkBlend;
-    }
     this.scarfTails.forEach((tail, i) => {
       tail.rotation.x = -0.25 + Math.sin(this.time * 8 + i) * 0.12 * moving;
     });

@@ -1,3 +1,4 @@
+import { ARMS_LADDER } from './arms';
 import type { HuntEventId } from './events';
 import type { MapId, Team } from './maps/types';
 import type { WeaponId } from './weapons';
@@ -78,18 +79,18 @@ const DEFS: ModeDef[] = [
   {
     id: 'ffa', name: 'Against All', description: 'Everyone for themselves. First to 25 kills wins.',
     teams: false, maxPlayers: 12, scoreLimit: 25, timeLimitMs: 5 * 60_000, respawnMs: 3000, minPlayers: 2,
-    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory'], building: false, vehicles: true, wallbang: true,
-    spreadSpawns: true,
+    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory', 'vineyard', 'quarry'], building: false, vehicles: true, wallbang: true,
+    spreadSpawns: true, fillBots: 8,
   },
   {
     id: 'tdm', name: 'Team Fight', description: 'Red vs Blue, 5 vs 5. First team to 40 kills wins.',
     teams: true, maxPlayers: 10, scoreLimit: 40, timeLimitMs: 6 * 60_000, respawnMs: 3000, minPlayers: 2,
-    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory'], building: false, vehicles: true, teamKills: true, wallbang: true,
+    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory', 'vineyard', 'quarry'], building: false, vehicles: true, teamKills: true, wallbang: true, fillBots: 10,
   },
   {
     id: 'squad', name: 'Squad Up', description: 'Team Fight with real players only, no bots. Waits until 4 people join, then starts. First team to 40 kills.',
     teams: true, maxPlayers: 10, scoreLimit: 40, timeLimitMs: 6 * 60_000, respawnMs: 3000, minPlayers: 4,
-    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory'], building: false, vehicles: true, teamKills: true, wallbang: true, noBots: true,
+    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory', 'vineyard', 'quarry'], building: false, vehicles: true, teamKills: true, wallbang: true, noBots: true,
   },
   {
     id: 'zombie', name: 'Zombie Apocalypse', description: 'Survive wave after wave of zombies on a dark graveyard map. Kill them for money, then shop in the 10 seconds between waves. Bosses every 5 waves. C builds a wall that lasts 10 seconds.',
@@ -104,40 +105,40 @@ const DEFS: ModeDef[] = [
   {
     id: 'hvh', name: 'HvH', description: 'Red vs Blue, 5 vs 5, and everyone sees enemies through walls. First to 40 kills.',
     teams: true, maxPlayers: 10, scoreLimit: 40, timeLimitMs: 6 * 60_000, respawnMs: 3000, minPlayers: 2,
-    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory'], building: false, vehicles: false, teamKills: true, wallhack: true, wallbang: true,
+    maps: ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory', 'vineyard', 'quarry'], building: false, vehicles: false, teamKills: true, wallhack: true, wallbang: true,
   },
   {
     id: 'bomb', name: 'ChikenBomb', description: 'Plant or defuse in 30-round matches. First to 16; sides switch after 15.',
     teams: true, maxPlayers: 10, scoreLimit: 16, timeLimitMs: 0, respawnMs: 2000, minPlayers: 2,
-    maps: ['mirage', 'sandstown', 'harbor'], building: false, vehicles: false, wallbang: true, fillBots: 10,
+    maps: ['mirage', 'sandstown', 'harbor', 'quarry'], building: false, vehicles: false, wallbang: true, fillBots: 10,
     weapons: ['pistol', 'knife'], teamNames: ['chikenT', 'chikenCT'], noDrops: true, bomb: true, csOnly: true,
   },
   {
     id: 'face', name: 'FaceChiken', description: 'Ranked 5 vs 5 bomb. Real players only, anti-cheat on, no bots, no dev tools. The only mode that moves your level.',
     teams: true, maxPlayers: 10, scoreLimit: 16, timeLimitMs: 0, respawnMs: 2000, minPlayers: 4,
-    maps: ['mirage', 'sandstown', 'harbor'], building: false, vehicles: false, wallbang: true,
+    maps: ['mirage', 'sandstown', 'harbor', 'quarry'], building: false, vehicles: false, wallbang: true,
     weapons: ['pistol', 'knife'], teamNames: ['chikenT', 'chikenCT'], noDrops: true, bomb: true, ranked: true, csOnly: true,
   },
   {
-    id: 'arms', name: 'Arms Race', description: 'Every kill gives you the next gun, 17 in all. First kill with the Golden Knife wins.',
+    id: 'arms', name: 'Arms Race', description: `Every kill gives you the next gun, ${ARMS_LADDER.length} in all. First kill with the Golden Knife wins.`,
     teams: false, maxPlayers: 12, scoreLimit: 0, timeLimitMs: 10 * 60_000, respawnMs: 1000, minPlayers: 2,
-    maps: ['mirage', 'factory', 'farm', 'town', 'sandstown', 'harbor', 'frostbite'], building: false, vehicles: false, wallbang: true, fillBots: 6, noDrops: true, armsRace: true,
+    maps: ['mirage', 'factory', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'cloister', 'vineyard', 'quarry'], building: false, vehicles: false, wallbang: true, fillBots: 6, noDrops: true, armsRace: true,
     spreadSpawns: true, spawnProtectionMs: 2500,
   },
   {
     id: 'knife', name: 'Knife Fight', description: 'Red vs Blue, 3 vs 3, knives only. Bunny hop in fast. First team to 15 kills.',
     teams: true, maxPlayers: 6, scoreLimit: 15, timeLimitMs: 5 * 60_000, respawnMs: 2500, minPlayers: 2,
-    maps: ['mirage', 'factory', 'farm', 'town', 'sandstown', 'frostbite'], building: false, vehicles: false, teamKills: true, weapons: ['knife'], fillBots: 6,
+    maps: ['mirage', 'factory', 'farm', 'town', 'sandstown', 'frostbite', 'cloister', 'vineyard'], building: false, vehicles: false, teamKills: true, weapons: ['knife'], fillBots: 6,
   },
   {
     id: 'duel', name: 'Duel', description: 'One on one. First to 10 kills wins.',
     teams: false, maxPlayers: 2, scoreLimit: 10, timeLimitMs: 5 * 60_000, respawnMs: 2000, minPlayers: 2,
-    maps: ['mirage', 'factory', 'farm', 'town', 'sandstown', 'frostbite'], building: false, vehicles: false, wallbang: true,
+    maps: ['mirage', 'factory', 'farm', 'town', 'sandstown', 'frostbite', 'cloister', 'vineyard'], building: false, vehicles: false, wallbang: true,
   },
   {
     id: 'ctf', name: 'Capture the Flag', description: 'Steal the enemy flag and bring it home. 3 captures win.',
     teams: true, maxPlayers: 10, scoreLimit: 3, timeLimitMs: 8 * 60_000, respawnMs: 4000, minPlayers: 2,
-    maps: ['mirage', 'farm', 'town', 'frostbite'], building: false, vehicles: true, wallbang: true,
+    maps: ['mirage', 'farm', 'town', 'frostbite', 'vineyard', 'quarry'], building: false, vehicles: true, wallbang: true, fillBots: 10,
   },
   {
     id: 'sandbox', name: 'Sandbox', description: 'Build anything with blocks. No score, no rules.',

@@ -15,7 +15,7 @@ export function openPrivacy(): void {
       'div',
       { class: 'privacy' },
       section(
-        '🍪 Cookies',
+        'Cookies',
         h('p', null, 'We use one cookie, ', h('code', null, 'cg_session'), '. It keeps you signed in, so your coins and items are still there next time. The game needs it to work, so it can’t be switched off.'),
         list(
           'Scripts on the page can’t read it, and it’s never sent to other websites.',
@@ -24,11 +24,11 @@ export function openPrivacy(): void {
         ),
       ),
       section(
-        '💾 Saved in your browser',
+        'Saved in your browser',
         h('p', null, 'Your settings (controls, crosshair, graphics, sound, camera view), HvH panel settings and saved configs, panel window positions, and that you closed the cookie notice. These stay in this browser until you clear site data. Each HvH panel keeps its own configs. Opponent overrides and resolver history last only for the current match and are not saved.'),
       ),
       section(
-        '🗄️ Saved on our server',
+        'Saved on our server',
         list(
           'Your player name, look, loadout, coins, items and match stats (kills, deaths, wins).',
           'If you register: your username and a scrambled (hashed) password. We never store the password itself.',
@@ -38,7 +38,7 @@ export function openPrivacy(): void {
         ),
       ),
       section(
-        '🧹 Your choices',
+        'Your choices',
         list(
           'Account → Log out on all devices signs you out everywhere.',
           'Account → Delete account erases your account and everything above, for good.',
@@ -70,11 +70,10 @@ export class CookieNotice {
     this.root = h(
       'div',
       { class: 'cookie-notice panel', role: 'region', 'aria-label': 'Cookie notice' },
-      h('span', { class: 'cookie-icon', 'aria-hidden': 'true' }, '🍪'),
       h(
         'p',
         null,
-        'We use one cookie to keep you signed in: no ads or tracking. ',
+        'One cookie keeps you signed in. No ads, no tracking. ',
         h('button', { type: 'button', class: 'link', onclick: openPrivacy }, 'Learn more'),
       ),
       ok,
@@ -83,7 +82,7 @@ export class CookieNotice {
     this.update();
   }
 
-  /** Shown on the menus until dismissed; never over a match. */
+  /** Shown on the front page until dismissed; never over the shop or a match. */
   setVisible(visible: boolean): void {
     this.wanted = visible;
     this.update();

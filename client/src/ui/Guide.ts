@@ -27,10 +27,10 @@ export function toggleGuide(onClose?: () => void): void {
     section(
       'First steps',
       h('ol', null,
-        h('li', null, 'Pick a mode, map and bots in the play panel (bottom right), then press ', h('b', null, 'PLAY'), '. While it searches, ', h('b', null, 'Cancel'), ' (or Esc) stops.'),
+        h('li', null, 'On the front page, click an underlined word to change the mode, the map or the bots, then press ', h('b', null, 'Play'), '. While it searches, ', h('b', null, 'Cancel'), ' (or Esc) stops.'),
         h('li', null, 'New here? Try ', h('b', null, 'Training'), ' first: any gun, targets that don’t shoot back, and nothing counts.'),
-        h('li', null, 'Kill chickens, earn coins, and spend them in the ', h('b', null, 'Shop'), ' on hats, skins and new weapons.'),
-        h('li', null, 'Tap ', h('b', null, 'Save progress'), ' to make an account, so your coins and level are never lost.'),
+        h('li', null, 'Kill chickens, earn coins, and spend them in the ', h('b', null, 'Shop'), ' (under Inventory) on hats, skins and new weapons.'),
+        h('li', null, 'Open Menu and pick ', h('b', null, 'Save progress'), ' to make an account, so your coins and level are never lost.'),
       ),
     ),
     section(

@@ -1,6 +1,6 @@
 import { round, type FlagEventKind, type FlagState } from '@game/shared';
 import type { GameServer } from '../types';
-import { GameRoom, type RoomHooks, type RoomOptions } from './GameRoom';
+import { GameRoom, type BotGoal, type RoomHooks, type RoomOptions } from './GameRoom';
 import type { ServerPlayer } from './ServerPlayer';
 
 const TOUCH_RADIUS = 1.6;
@@ -9,6 +9,10 @@ const CAPTURE_RADIUS = 2.2;
 const AUTO_RETURN_MS = 25_000;
 const CAPTURE_SCORE = 300;
 const RETURN_SCORE = 50;
+/** Bots: one in this many stays home to guard the flag. */
+const DEFENDER_EVERY = 3;
+/** Bots stop trading shots and just run for a flag this close. */
+const GRAB_RANGE = 10;
 
 interface Flag {
   team: 1 | 2;
@@ -90,6 +94,29 @@ export class CtfRoom extends GameRoom {
         }
       }
     }
+  }
+
+  /**
+   * Bots: whoever has the flag runs it home. The rest fetch their own flag when it's lying about,
+   * chase its thief, escort their carrier or go for the enemy flag; one in three guards the base.
+   */
+  override botGoal(p: ServerPlayer): BotGoal | null {
+    if (this.phase !== 'playing') return null;
+    const own = this.flags.find((f) => f.team === p.info.team);
+    const enemy = this.flags.find((f) => f.team !== p.info.team);
+    if (!own || !enemy) return null;
+    const away = (f: Flag) => Math.hypot(f.x - p.state.x, f.z - p.state.z);
+    const to = (f: Flag): BotGoal => ({ x: f.x, z: f.z, run: away(f) < GRAB_RANGE });
+    if (enemy.carrier === p) return { x: own.baseX, z: own.baseZ, run: true };
+    const defender = p.pid % DEFENDER_EVERY === 0;
+    if (!own.atBase && (defender || !enemy.atBase || away(own) < away(enemy))) return to(own);
+    // Around a spot, moving on every few seconds: guards patrol and escorts don't bunch up.
+    const around = (x: number, z: number, r: number): BotGoal => {
+      const a = p.pid * 2.4 + Math.floor(performance.now() / 4000) * 1.9;
+      return { x: x + Math.cos(a) * r, z: z + Math.sin(a) * r };
+    };
+    if (defender) return around(own.baseX, own.baseZ, 6);
+    return enemy.carrier ? around(enemy.x, enemy.z, 3) : to(enemy);
   }
 
   private capture(carrier: ServerPlayer, flag: Flag, now: number): void {

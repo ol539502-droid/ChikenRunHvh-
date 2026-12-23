@@ -24,14 +24,14 @@ function speckle(ctx: CanvasRenderingContext2D, size: number, seed: number, coun
 export function grassTexture(): THREE.CanvasTexture {
   return canvasTexture(512, (ctx, size) => {
     const rand = mulberry32(1);
-    ctx.fillStyle = '#62a046';
+    ctx.fillStyle = '#7f8a52';
     ctx.fillRect(0, 0, size, size);
     // Soft clumps of lighter and darker grass, drawn wrapped so the texture still tiles.
     for (let i = 0; i < 70; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const r = 18 + rand() * 50;
-      const tone = rand() > 0.5 ? '150, 200, 95' : '45, 95, 35';
+      const tone = rand() > 0.5 ? '158, 166, 104' : '84, 92, 52';
       for (const ox of [-size, 0, size]) {
         for (const oy of [-size, 0, size]) {
           const g = ctx.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
@@ -43,7 +43,7 @@ export function grassTexture(): THREE.CanvasTexture {
       }
     }
     // Thousands of little blades in a few shades.
-    const shades = ['rgba(175, 220, 120, 0.5)', 'rgba(120, 180, 80, 0.55)', 'rgba(60, 115, 40, 0.5)', 'rgba(35, 80, 28, 0.45)', 'rgba(200, 210, 120, 0.35)'];
+    const shades = ['rgba(176, 184, 122, 0.5)', 'rgba(140, 150, 90, 0.55)', 'rgba(92, 102, 56, 0.5)', 'rgba(70, 78, 42, 0.45)', 'rgba(204, 192, 128, 0.35)'];
     ctx.lineCap = 'round';
     for (let i = 0; i < 9000; i++) {
       const x = rand() * size;
@@ -62,7 +62,7 @@ export function grassTexture(): THREE.CanvasTexture {
 
 export function asphaltTexture(): THREE.CanvasTexture {
   return canvasTexture(256, (ctx, size) => {
-    ctx.fillStyle = '#5b5f66';
+    ctx.fillStyle = '#5f5c57';
     ctx.fillRect(0, 0, size, size);
     speckle(ctx, size, 11, 3000, 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.15)');
   });
@@ -89,7 +89,7 @@ export function pavementTexture(): THREE.CanvasTexture {
 /** Light grid for Sandbox, one square per building cell. */
 export function gridTexture(): THREE.CanvasTexture {
   return canvasTexture(128, (ctx, size) => {
-    ctx.fillStyle = '#7fbf6a';
+    ctx.fillStyle = '#a19a72';
     ctx.fillRect(0, 0, size, size);
     speckle(ctx, size, 13, 400, 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.06)');
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
@@ -101,7 +101,7 @@ export function gridTexture(): THREE.CanvasTexture {
 export function crateTexture(): THREE.CanvasTexture {
   return canvasTexture(256, (ctx, size) => {
     const rand = mulberry32(2);
-    ctx.fillStyle = '#c28a4e';
+    ctx.fillStyle = '#b3895a';
     ctx.fillRect(0, 0, size, size);
     for (let y = 0; y < size; y += 32) {
       ctx.fillStyle = `rgba(90, 50, 20, ${0.08 + rand() * 0.12})`;
@@ -109,7 +109,7 @@ export function crateTexture(): THREE.CanvasTexture {
       ctx.fillStyle = 'rgba(70, 40, 15, 0.45)';
       ctx.fillRect(0, y, size, 2);
     }
-    ctx.strokeStyle = '#7a4e25';
+    ctx.strokeStyle = '#765232';
     ctx.lineWidth = 26;
     ctx.strokeRect(13, 13, size - 26, size - 26);
     ctx.lineWidth = 22;
@@ -123,7 +123,7 @@ export function crateTexture(): THREE.CanvasTexture {
 export function hayTexture(): THREE.CanvasTexture {
   return canvasTexture(128, (ctx, size) => {
     const rand = mulberry32(3);
-    ctx.fillStyle = '#e2bd5e';
+    ctx.fillStyle = '#d0b36c';
     ctx.fillRect(0, 0, size, size);
     for (let i = 0; i < 420; i++) {
       ctx.strokeStyle = rand() > 0.5 ? 'rgba(255, 235, 150, 0.5)' : 'rgba(160, 120, 40, 0.35)';
@@ -135,7 +135,7 @@ export function hayTexture(): THREE.CanvasTexture {
       ctx.lineTo(x + (rand() - 0.5) * 6, y + 6 + rand() * 10);
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(120, 80, 30, 0.6)';
+    ctx.fillStyle = 'rgba(120, 80, 30, 0.28)';
     ctx.fillRect(0, size * 0.3, size, 4);
     ctx.fillRect(0, size * 0.7, size, 4);
   });
@@ -160,7 +160,7 @@ function bricks(seed: number, mortar: string, base: [number, number, number], ji
 }
 
 export function stoneTexture(): THREE.CanvasTexture {
-  return bricks(4, '#6d7075', [150, 153, 158], 30, 4);
+  return bricks(4, '#77725f', [156, 149, 134], 26, 4);
 }
 
 /** Big pale sandstone blocks (Sandstown walls). */
@@ -183,19 +183,19 @@ export function containerTexture(): THREE.CanvasTexture {
   });
 }
 
-/** Packed snow with faint blue shadows. */
+/** Packed snow. */
 export function snowTexture(): THREE.CanvasTexture {
   return canvasTexture(256, (ctx, size) => {
-    ctx.fillStyle = '#eef4f8';
+    ctx.fillStyle = '#edebe6';
     ctx.fillRect(0, 0, size, size);
-    speckle(ctx, size, 21, 2200, 'rgba(255,255,255,0.5)', 'rgba(120,150,180,0.12)');
+    speckle(ctx, size, 21, 2200, 'rgba(255,255,255,0.5)', 'rgba(150,142,128,0.12)');
   });
 }
 
 /** Factory floor: grey concrete tiles with yellow hazard stripes. */
 export function factoryFloorTexture(): THREE.CanvasTexture {
   return canvasTexture(256, (ctx, size) => {
-    ctx.fillStyle = '#8d8f91';
+    ctx.fillStyle = '#918c82';
     ctx.fillRect(0, 0, size, size);
     speckle(ctx, size, 22, 1400, 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.12)');
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -203,7 +203,7 @@ export function factoryFloorTexture(): THREE.CanvasTexture {
       ctx.fillRect(i - 1, 0, 2, size);
       ctx.fillRect(0, i - 1, size, 2);
     }
-    ctx.fillStyle = 'rgba(230,180,40,0.55)';
+    ctx.fillStyle = 'rgba(176,138,78,0.6)';
     ctx.fillRect(0, size * 0.48, size, size * 0.04);
   });
 }
@@ -222,47 +222,6 @@ export function sandTexture(): THREE.CanvasTexture {
       ctx.beginPath();
       ctx.moveTo(0, y);
       for (let x = 0; x <= size; x += 16) ctx.lineTo(x, y + Math.sin(x / 30 + i) * 4);
-      ctx.stroke();
-    }
-  });
-}
-
-/**
- * The title screen's yard: packed dirt and sand, painted. Soft blotches of darker and lighter
- * earth, pebbles with a shaded side, and flecks of grass. Big colour patches across the field
- * (the ground's vertex colours) break up the repeat.
- */
-export function yardTexture(): THREE.CanvasTexture {
-  return canvasTexture(512, (ctx, size) => {
-    ctx.fillStyle = '#c9a671';
-    ctx.fillRect(0, 0, size, size);
-    const rand = mulberry32(31);
-    const blot = (count: number, colors: string[], rx: number, ry: number) => {
-      for (let i = 0; i < count; i++) {
-        const x = rand() * size;
-        const y = rand() * size;
-        ctx.fillStyle = colors[i % colors.length]!;
-        // Drawn three times across the edges so the tile wraps cleanly.
-        for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) {
-          ctx.beginPath();
-          ctx.ellipse(x + dx, y + dy, rx * (0.5 + rand()), ry * (0.5 + rand()), rand() * Math.PI, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    };
-    blot(46, ['rgba(160, 124, 80, 0.22)', 'rgba(222, 196, 146, 0.28)', 'rgba(140, 108, 70, 0.16)'], 46, 26);
-    blot(160, ['rgba(120, 94, 62, 0.5)', 'rgba(236, 222, 190, 0.6)'], 3.2, 2.2);
-    speckle(ctx, size, 17, 3800, 'rgba(255, 246, 220, 0.16)', 'rgba(110, 84, 52, 0.14)');
-    // Flecks of grass.
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 260; i++) {
-      const x = rand() * size;
-      const y = rand() * size;
-      ctx.strokeStyle = rand() < 0.5 ? 'rgba(98, 140, 54, 0.55)' : 'rgba(122, 160, 66, 0.5)';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + (rand() - 0.5) * 5, y - 3 - rand() * 5);
       ctx.stroke();
     }
   });
@@ -288,12 +247,12 @@ export function bombSiteTexture(letter: string): THREE.CanvasTexture {
 }
 
 export function brickTexture(): THREE.CanvasTexture {
-  return bricks(5, '#c9bba4', [158, 72, 52], 28, 8);
+  return bricks(5, '#c4b69e', [146, 92, 70], 24, 8);
 }
 
 export function roofTexture(): THREE.CanvasTexture {
   return canvasTexture(128, (ctx, size) => {
-    ctx.fillStyle = '#5a5f66';
+    ctx.fillStyle = '#5e5850';
     ctx.fillRect(0, 0, size, size);
     speckle(ctx, size, 6, 600, 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.12)');
     ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -325,7 +284,7 @@ export function woodTexture(): THREE.CanvasTexture {
 
 export function metalTexture(): THREE.CanvasTexture {
   return canvasTexture(128, (ctx, size) => {
-    ctx.fillStyle = '#4f7d5b';
+    ctx.fillStyle = '#7b7568';
     ctx.fillRect(0, 0, size, size);
     speckle(ctx, size, 8, 500, 'rgba(255,255,255,0.08)', 'rgba(0,0,0,0.12)');
     ctx.fillStyle = 'rgba(0,0,0,0.2)';

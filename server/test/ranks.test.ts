@@ -174,7 +174,8 @@ describe('spread spawns', () => {
   }
 
   it('open spots cover each map and are all clear ground', () => {
-    for (const id of MAP_IDS) {
+    // (Not the title screen's little stage: no mode can pick it.)
+    for (const id of MAP_IDS.filter((m) => m !== 'lobby')) {
       const map = MAPS[id];
       const world = createCollisionWorld(map);
       // Imported maps (Mirage) roam over their own nav points instead of a flat fill.

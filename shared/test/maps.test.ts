@@ -20,11 +20,11 @@ it('keeps links checked when the map data was made as they are (no costly re-che
 });
 
 it('offers Mirage alongside the original maps and rejects inherited object keys', () => {
-  assert.deepEqual(MAP_IDS, ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory', 'flat', 'night', 'lobby']);
+  assert.deepEqual(MAP_IDS, ['mirage', 'farm', 'town', 'sandstown', 'harbor', 'frostbite', 'factory', 'flat', 'night', 'lobby', 'cloister', 'vineyard', 'quarry']);
   for (const id of MAP_IDS) assert.equal(isMapId(id), true);
   // Every mode but the zombie ones (one map each: the Graveyard) offers Mirage.
   for (const mode of Object.values(MODES)) assert.ok(mode.zombies || mode.maps.includes('mirage'), mode.id);
-  assert.deepEqual(MODES.bomb.maps, ['mirage', 'sandstown', 'harbor']);
+  assert.deepEqual(MODES.bomb.maps, ['mirage', 'sandstown', 'harbor', 'quarry']);
   assert.deepEqual(MODES.sandbox.maps, ['mirage', 'flat', 'farm', 'town']);
   assert.deepEqual(MODES.zombie.maps, ['night']);
   assert.deepEqual(MODES.backrooms.maps, ['night']);

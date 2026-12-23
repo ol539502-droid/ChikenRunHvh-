@@ -93,7 +93,7 @@ export function openSpots(starts: readonly NavPoint[], world: CollisionWorld, ha
   return out;
 }
 
-export function buildNavGraph(points: readonly NavPoint[], world: CollisionWorld, importedLinks?: readonly (readonly number[])[], linksChecked = false): NavGraph {
+export function buildNavGraph(points: readonly NavPoint[], world: CollisionWorld, importedLinks?: readonly (readonly number[])[], linksChecked = false, maxLink = MAX_LINK): NavGraph {
   // Imported links (Mirage's nav) are kept only where a chicken can still walk them straight.
   // linksChecked: the map data was made with every link already walked (MapDef.navLinksChecked).
   const links: number[][] = points.map((_, i) => linksChecked ? [...(importedLinks?.[i] ?? [])]
@@ -103,12 +103,30 @@ export function buildNavGraph(points: readonly NavPoint[], world: CollisionWorld
     for (let j = i + 1; j < points.length; j++) {
       const a = points[i]!;
       const b = points[j]!;
-      if (Math.hypot(a.x - b.x, a.z - b.z) > MAX_LINK || !walkable(a, b, world)) continue;
+      if (Math.hypot(a.x - b.x, a.z - b.z) > maxLink || !walkable(a, b, world)) continue;
       links[i]!.push(j);
       links[j]!.push(i);
     }
   }
   return { points, links };
+}
+
+/** Waypoints for a map that has none of its own: its open spots, each linked to the ones around it. */
+export function gridNav(starts: readonly NavPoint[], world: CollisionWorld, halfSize: number, step = 4): NavGraph {
+  return buildNavGraph(openSpots(starts, world, halfSize, step), world, undefined, false, step * 1.5);
+}
+
+/** Drops the waypoints a chicken can walk straight past, so a grid route isn't a zigzag. */
+export function straighten(route: readonly NavPoint[], from: NavPoint, world: CollisionWorld): NavPoint[] {
+  const out: NavPoint[] = [];
+  let at = from;
+  for (let i = 0; i < route.length; ) {
+    let j = i;
+    while (j + 1 < route.length && walkable(at, route[j + 1]!, world)) j++;
+    out.push((at = route[j]!));
+    i = j + 1;
+  }
+  return out;
 }
 
 /** The waypoint nearest to `p` that `p` can walk straight to (or just the nearest one). */

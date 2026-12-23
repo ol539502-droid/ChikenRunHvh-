@@ -1,6 +1,6 @@
 import type { Aabb } from '../collision';
 
-export type MapId = 'mirage' | 'farm' | 'town' | 'flat' | 'sandstown' | 'harbor' | 'frostbite' | 'factory' | 'night' | 'lobby';
+export type MapId = 'mirage' | 'farm' | 'town' | 'flat' | 'sandstown' | 'harbor' | 'frostbite' | 'factory' | 'night' | 'lobby' | 'cloister' | 'vineyard' | 'quarry';
 
 export type BoxKind = 'crate' | 'hay' | 'stone' | 'brick' | 'wood' | 'roof' | 'concrete' | 'car' | 'metal' | 'sandstone';
 
@@ -52,7 +52,7 @@ export interface FlagSpot {
   z: number;
 }
 
-export type GroundStyle = 'grass' | 'town' | 'flat' | 'sand' | 'dock' | 'snow' | 'factory' | 'yard';
+export type GroundStyle = 'grass' | 'town' | 'flat' | 'sand' | 'dock' | 'snow' | 'factory';
 
 /** A ChikenBomb plant zone: a circle on the ground. */
 export interface BombSite {
@@ -66,9 +66,13 @@ export interface BombSite {
 export interface MapDef {
   id: MapId;
   name: string;
+  /** One line for the map picker. */
+  about?: string;
   /** The playable area is the square [-halfSize, halfSize] on X and Z. */
   halfSize: number;
   ground: GroundStyle;
+  /** Which way the sun is (looks only; default high in the south-east). */
+  sun?: readonly [number, number, number];
   /** Static architecture, loaded from the client's public directory. */
   mesh?: string;
   radar?: { image: string; x: number; z: number; size: number };

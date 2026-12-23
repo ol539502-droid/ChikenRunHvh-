@@ -4,6 +4,7 @@ import { crate, type MapDef } from './types';
 export const FLAT: MapDef = {
   id: 'flat',
   name: 'Flat World',
+  about: 'An empty field. Bring your own walls.',
   halfSize: 40,
   ground: 'flat',
   boxes: [crate(0, 0), crate(1.2, 0), crate(0.6, 0, 1.2, 1.2)],

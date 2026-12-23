@@ -12,6 +12,8 @@ import {
   clamp,
   directionFromAngles,
   findPath,
+  gridNav,
+  straighten,
   makeRay,
   moveSpeedFor,
   normalize,
@@ -237,7 +239,18 @@ export class BotSystem {
   }
 
   private newWaypoint(b: Brain): void {
-    const s = pick(this.room.roamSpots());
+    const spots = this.room.roamSpots();
+    let s = pick(spots);
+    // Of a few random spots, the one nearest an enemy: bots drift towards the fight, not into
+    // empty corners. (HvH bots only act on what they've observed.)
+    const enemies = this.room.mode.id === 'hvh' ? [] : [...this.room.players.values()].filter((o) => o !== b.p && o.alive && !this.room.areTeammates(b.p, o));
+    if (enemies.length > 0) {
+      const e = pick(enemies).state;
+      for (let i = 0; i < 3; i++) {
+        const o = pick(spots);
+        if (Math.hypot(o.x - e.x, o.z - e.z) < Math.hypot(s.x - e.x, s.z - e.z)) s = o;
+      }
+    }
     b.waypoint = this.room.map.mesh ? { x: s.x, y: s.y, z: s.z } : { x: s.x + (Math.random() - 0.5) * 4, z: s.z + (Math.random() - 0.5) * 4 };
   }
 
@@ -287,10 +300,11 @@ export class BotSystem {
       const tz = dz / (flat || 1);
       // With a melee weapon: build running momentum, then hop while closing the gap.
       const melee = WEAPONS[p.weapon].melee !== undefined;
+      const offAim = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - lookYaw));
       if (flat > (melee ? MELEE_CLOSE : PREFERRED_MAX)) {
         moveX += tx;
         moveZ += tz;
-        if (melee && flat > MELEE_HOP_FROM && (!p.state.onGround || p.state.horizontalSpeed >= PLAYER.speed * 0.85)) jump = true;
+        if (melee && flat > MELEE_HOP_FROM && offAim < 0.8 && (!p.state.onGround || p.state.horizontalSpeed >= PLAYER.speed * 0.85)) jump = true;
       } else if (!melee && flat < PREFERRED_MIN) {
         moveX -= tx;
         moveZ -= tz;
@@ -299,13 +313,20 @@ export class BotSystem {
         b.strafe = Math.random() < 0.5 ? 1 : -1;
         b.strafeUntil = now + 700 + Math.random() * 1300;
       }
-      const strafe = melee ? 0.35 : 0.8;
+      // Up close a knife bot stops circling: it would go round faster than it can turn, and never swing.
+      const strafe = !melee ? 0.8 : flat > MELEE_HOP_FROM ? 0.35 : 0;
       moveX += -tz * b.strafe * strafe;
       moveZ += tx * b.strafe * strafe;
 
-      this.useWeapons(b, flat, Math.abs(wrapAngle(Math.atan2(-dx, -dz) - lookYaw)), now);
+      this.useWeapons(b, flat, offAim, now);
       // Planting / defusing: keep shooting, but don't step off the spot.
       if (goal?.use) moveX = moveZ = 0;
+      else if (goal?.run) {
+        const next = this.nextStep(b, goal, now);
+        moveX = next.x - p.state.x;
+        moveZ = next.z - p.state.z;
+        jump = false;
+      }
     } else if (goal?.use) {
       lookPitch = p.pitch * 0.9;
     } else if (goal) {
@@ -321,7 +342,7 @@ export class BotSystem {
       lookPitch = p.pitch * 0.9;
     } else {
       if (!b.waypoint || Math.hypot(b.waypoint.x - p.state.x, b.waypoint.z - p.state.z) < 2) this.newWaypoint(b);
-      const next = this.room.map.mesh ? this.nextStep(b, b.waypoint!, now) : b.waypoint!;
+      const next = this.nextStep(b, b.waypoint!, now);
       const wx = next.x - p.state.x;
       const wz = next.z - p.state.z;
       const d = Math.hypot(wx, wz) || 1;
@@ -467,11 +488,13 @@ export class BotSystem {
   private nextStep(b: Brain, goal: BotGoal, now: number): NavPoint {
     const p = b.p;
     const world = this.room.world;
-    if (!this.nav && this.room.map.nav) this.nav = buildNavGraph(this.room.map.nav, world, this.room.map.navLinks, this.room.map.navLinksChecked);
+    const map = this.room.map;
+    this.nav ??= map.nav ? buildNavGraph(map.nav, world, map.navLinks, map.navLinksChecked) : gridNav(map.spawns, world, map.halfSize);
     const moved = !b.pathGoal || Math.hypot(b.pathGoal.x - goal.x, b.pathGoal.z - goal.z) > 2;
     if (moved || now >= b.nextPath || b.path.length === 0) {
       const from = { x: p.state.x, y: p.state.y, z: p.state.z };
-      b.path = this.nav ? findPath(this.nav, from, goal, world) : [{ x: goal.x, z: goal.z }];
+      b.path = findPath(this.nav, from, goal, world);
+      if (!map.nav) b.path = straighten(b.path, from, world);
       b.pathGoal = { x: goal.x, y: goal.y, z: goal.z };
       b.nextPath = now + 3000;
     }

@@ -27,7 +27,7 @@ const bases = [1, 2].map((team) => {
 
 /** Original Mirage coordinates: 40 Source units per metre, Source Z=-400 at ground zero. */
 export const MIRAGE: MapDef = {
-  id: 'mirage', name: 'Mirage', ground: 'sand', mesh: '/maps/mirage.glb',
+  id: 'mirage', name: 'Mirage', about: 'The desert classic. Two bomb sites, mid, and ladders to the roofs.', ground: 'sand', mesh: '/maps/mirage.glb',
   radar: { image: '/maps/mirage-radar.png', x: -80.75, z: -42.825, size: 128 },
   // Its outermost collision reaches x = -104.5.
   halfSize: 110,

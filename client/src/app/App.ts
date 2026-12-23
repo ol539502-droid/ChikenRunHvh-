@@ -1,4 +1,4 @@
-import { MODES, type Appearance, type CreateRoomRequest, type JoinResponse, type JoinSuccess, type ModeId } from '@game/shared';
+import { MAPS, MODES, type Appearance, type CreateRoomRequest, type JoinResponse, type JoinSuccess, type ModeId } from '@game/shared';
 import { toggleGuide } from '../ui/Guide';
 import { Dev as ClassicDev } from '../dev/classic/Dev';
 import { combineDevHooks } from '../dev/combine';
@@ -82,9 +82,9 @@ export class App {
       musicMuted: () => this.game.audio.musicVolume === 0,
       turnChicken: (dx) => this.game.turnMenuChicken(dx),
       pokeChicken: (x, y) => void this.game.pokeMenuChicken(x, y),
-      browse: () => openServerBrowser(() => this.net.listRooms(), (roomId) => this.enter(() => this.net.joinRoom({ roomId }), true)),
-      createRoom: () => openCreateRoom((req: CreateRoomRequest) => this.enter(() => this.net.createRoom(req), true)),
-      joinCode: () => openJoinCode((code) => this.enter(() => this.net.joinRoom({ code }), true)),
+      browse: () => openServerBrowser(() => this.net.listRooms(), (roomId) => this.enter(() => this.net.joinRoom({ roomId }))),
+      createRoom: () => openCreateRoom((req: CreateRoomRequest) => this.enter(() => this.net.createRoom(req))),
+      joinCode: () => openJoinCode((code) => this.enter(() => this.net.joinRoom({ code }))),
       customize: (section) => this.showShop(section),
       friends: () => this.friends.open(),
       leaderboard: (mode) => void openLeaderboard(this.api, mode),
@@ -93,7 +93,6 @@ export class App {
       settings: () => openSettings(this.game.audio),
       privacy: () => openPrivacy(),
       guide: () => this.openGuide(),
-      dailyStatus: () => this.api.daily(),
       online: () => this.api.online(),
     }, (f) => this.friends?.canInvite(f) ?? false);
     this.bindMenuSounds(ui);
@@ -103,7 +102,7 @@ export class App {
       joined: (join) => {
         if (this.screen === 'game') return;
         this.startGame(join);
-        this.game.hud.toast(`👥 Your party leader started ${MODES[join.room.mode].name}: click to play`);
+        this.game.hud.toast(`Your party leader started ${MODES[join.room.mode].name}: click to play`);
       },
       register: () => openAccount(this.api, () => this.net.reconnect()),
     });
@@ -164,11 +163,10 @@ export class App {
       e.preventDefault();
       this.showMenu();
     });
-    // The menu scene isn't drawn while a dialog or the News page covers it.
-    this.game.menuCovered = () => this.screen === 'menu' && (anyModalOpen() || this.menu.coversScene);
-    this.game.onMenuAnchor = (x, y) => this.menu.setAnchor(x, y);
+    // The menu scene isn't drawn while a dialog covers it.
+    this.game.menuCovered = () => this.screen === 'menu' && anyModalOpen();
 
-    this.loading = h('div', { class: 'loading' }, h('div', { class: 'egg-spinner' }, '🥚'), h('p', null, 'Hatching…'));
+    this.loading = h('div', { class: 'loading' }, h('p', null, 'ChikenRunHvh'));
     ui.append(this.loading);
 
     const resume = h('button', { type: 'button' }, this.isTouch ? 'Resume' : 'Click to resume');
@@ -237,7 +235,7 @@ export class App {
 
   /** Five quick taps on the title open the developer menu (there is no Insert key on phones). */
   private bindSecretTaps(): void {
-    const logo = document.querySelector('.cs-lobby .logo');
+    const logo = document.querySelector('.mm-logo');
     let taps: number[] = [];
     logo?.addEventListener('click', () => {
       const now = performance.now();
@@ -261,23 +259,17 @@ export class App {
       this.showServerDown();
       return;
     }
-    // The menu shows right away; Mirage appears behind it once it has loaded.
     this.net.connect();
     this.loading.hidden = true;
     this.showMenu();
-    this.menu.setSceneLoading(true);
-    try {
-      await this.game.ready;
-    } catch {
-      this.menu.setStatus('Mirage could not load. Refresh the page to retry.', true);
-    }
-    this.menu.setSceneLoading(false);
+    // Mirage is the one map that has to be downloaded: get it while the menu is up.
+    document.head.append(h('link', { rel: 'prefetch', href: MAPS.mirage.mesh }));
   }
 
   private showServerDown(): void {
     const retry = h('button', { type: 'button' }, 'Retry');
     retry.addEventListener('click', () => {
-      this.loading.replaceChildren(h('div', { class: 'egg-spinner' }, '🥚'), h('p', null, 'Hatching…'));
+      this.loading.replaceChildren(h('p', null, 'ChikenRunHvh'));
       void this.start();
     });
     this.loading.replaceChildren(
@@ -345,7 +337,7 @@ export class App {
     this.reportButton.hidden = training;
     this.pauseButton.hidden = !inGame || !this.isTouch || paused || overlay || Boolean(this.hvhSetup);
     this.touch?.setVisible(inGame && !mapLoading && !paused && !overlay && !this.hvhSetup);
-    this.cookieNotice.setVisible(this.screen === 'menu' || this.screen === 'shop');
+    this.cookieNotice.setVisible(this.screen === 'menu');
   }
 
   /** Pause menu > Report a player: the other people in this match (not bots). */
@@ -360,14 +352,15 @@ export class App {
   // ---------------------------------------------------------------------------
 
   /** Must be called from a click: pointer lock and audio need a user gesture. */
-  private enter(request: () => Promise<JoinResponse>, explicitRoom = false): void {
+  private enter(request: () => Promise<JoinResponse>): void {
     if (this.joining) return;
     this.joining = true;
     const ticket = ++this.joinTicket;
     this.game.audio.unlock();
     this.menu.setBusy(true);
     this.menu.setSearching(true);
-    this.menu.setStatus(explicitRoom ? 'Joining room…' : 'Finding a match…');
+    this.game.menuReady = true;
+    this.menu.setStatus('');
     void request()
       .then((res) => {
         if (ticket !== this.joinTicket) {
@@ -381,7 +374,8 @@ export class App {
         }
         // Locked only now, so the mouse can reach Cancel while searching. The click still counts
         // as the gesture for a few seconds; after a longer search the match opens on "Click to resume".
-        void this.game.input.requestLock();
+        // HvH opens on the panel choice, which needs the mouse free; Begin match locks it.
+        if (res.room.mode !== 'hvh') void this.game.input.requestLock();
         this.startGame(res);
       })
       .catch(() => {
@@ -389,9 +383,7 @@ export class App {
       })
       .finally(() => {
         if (ticket !== this.joinTicket) return;
-        this.joining = false;
-        this.menu.setBusy(false);
-        this.menu.setSearching(false);
+        this.searchOver();
       });
   }
 
@@ -399,10 +391,14 @@ export class App {
   private cancelJoin(): void {
     if (!this.joining) return;
     this.joinTicket++;
+    this.searchOver();
+  }
+
+  private searchOver(): void {
     this.joining = false;
+    this.game.menuReady = false;
     this.menu.setBusy(false);
     this.menu.setSearching(false);
-    this.menu.setStatus('Search cancelled.');
   }
 
   private startGame(join: JoinSuccess): void {
@@ -415,7 +411,9 @@ export class App {
     this.touchPaused = false;
     this.menu.setVisible(false);
     this.shop.close();
-    this.loading.replaceChildren(h('div', { class: 'egg-spinner' }, '🥚'), h('p', null, 'Loading Mirage…'));
+    const mode = MODES[join.room.mode];
+    const place = mode.huntOnly ? mode.name : MAPS[join.room.map].name;
+    this.loading.replaceChildren(h('p', null, place));
     this.loading.hidden = false;
     const ready = this.game.startSession(this.net, join, {
       onReward: (coins, xp) => this.api.setRewards(coins, xp),
@@ -437,7 +435,7 @@ export class App {
       console.error('Map loading failed', error);
       this.loading.hidden = true;
       this.leave();
-      this.showMenu('Could not load Mirage. Reload and try again.', true);
+      this.showMenu(`Could not load ${place}. Reload and try again.`, true);
     });
     this.refreshOverlays();
   }

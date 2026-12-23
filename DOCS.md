@@ -3,6 +3,44 @@
 Working notes, one batch of work at a time (newest first). Each batch has its plan, what was done
 for each step, and a log of every mistake made along the way (what went wrong, and how it was fixed).
 
+# Batch 35 (22 Dec): a minimal front page, three new maps, better bots
+
+## Plan
+
+1. Read the whole code, then have agents think about the style, the motion and the maps (they only looked and advised).
+2. Front page: minimal first. One chicken, one sentence, one red button; no blue or purple.
+3. Motion that looks natural: the chicken, its shadow, the light on the wall. Nothing that loops visibly.
+4. Modes: bots that find their way on every map and play the objective; full teams.
+5. Maps: rework Farm, Town, Harbor, Frostbite and Factory; add Cloister, Vineyard and Quarry.
+6. The same plain look in the shop, dialogs, pause and results; tests, build, browser checks.
+
+## What was done
+
+- **Front page** (`MainMenu.ts`, rewritten): "ChikenBomb / on any map, with bots / Play / Rooms". The underlined words are buttons that open a plain list (mode, map, bots). Inventory, Friends and Menu sit top right; everything else (daily, leaderboard, news, settings, music, account) is in Menu. Font: Archivo; colours: plaster, paper, ink, and one red.
+- **The scene** (`MenuStage.ts`, new): a plaster wall and a stone floor, with a palm frond's shadow moving on the wall in the wind. Mirage is no longer loaded for the menu (it's prefetched for the match). `Yard.ts` is gone.
+- **The chicken** (`models/ChickenIdle.ts`, new): looks around in quick eye-and-head jumps, blinks, breathes, shifts its weight, flicks its tail, ruffles, scratches, checks its gun. The timing is random, so it doesn't loop. Drag turns it, a click makes it hop and cluck. With "reduce motion" on, the camera and body stay still.
+- **Bots** (`BotSystem.ts`, `nav.ts`, `CtfRoom.ts`): every map without its own waypoints gets a walkable grid (`gridNav`), so bots go round walls instead of into them. In Capture the Flag the carrier runs home, others escort, one in three defends, and a stolen flag is chased. Quick play fills Team Fight and CTF to 5 vs 5 and Against All to 8.
+- **Knife bots** (an old bug): up close they circled you faster than they can turn, and sometimes never swung. They now face you first. The Knife Fight test failed 12 of 96 runs in the committed code, now 0 of 96; against a player who stands still, the typical kill went from 4.6 to 2.9 seconds. If they feel too strong, tune `MELEE_HOP_FROM` in `BotSystem.ts`.
+- **New maps:** Cloister (Duel, Knife Fight, Arms Race), Vineyard (Against All, Team Fight, Squad Up, HvH, CTF, Arms Race, Knife Fight, Duel), Quarry (the big modes, plus ChikenBomb and FaceChiken with two sites).
+- **Old maps:** Town, Harbor, Frostbite and Factory have new layouts, and Farm has a barn. Sandstown, Mirage and the Graveyard keep theirs. Every box map has softer colours, its own sun, wall trims, contact shadows and something beyond the fence (`dressing.ts`, new).
+- **Everything else on screen:** shop, dialogs, pause, results, loading and the HvH panel choice use the same paper and ink. The cheat menus are untouched. `style.css` went from 6,360 lines to about 4,550 by removing rules nothing uses.
+- **Also fixed:** the "joined" lines in the chat ran over the health number when a room filled up.
+- **HvH panel choice** (an old bug): on maps that load fast, the mouse was captured after "Choose your panel" opened, so nothing on it could be clicked until you pressed Esc. The mouse now stays free until Begin match.
+- **Merged with PR #10** (the HvH v2 update). Its tests check that every Farm spawn sees an enemy and that charge prediction holds on a bad connection; new field walls on Farm broke both, so only the barn stayed. `buildNavGraph` takes both sides' new option.
+- **Checked:** 1,033 tests (with PR #10's), all three type checks, `npm run build`. Browser at 1920x1080, 1366x768 and four phone sizes: every list, panel and dialog, search and Cancel, drag, click, keyboard, reduced motion. Matches on Quarry, Cloister, Vineyard, Factory and Sandstown at 180 fps, the menu at 60 (capped), no console errors. Simulated two-minute bot matches in 16 mode and map pairs: no bot stood still for more than 3 seconds outside ChikenBomb's freeze times.
+- **Not checked:** real phones, and full matches between real players on the new maps. Expect to tune spawns and cover after some play.
+
+## Mistakes log
+
+| # | Mistake | Fix |
+| --- | --- | --- |
+| 1 | The chicken's wings vanished: "never happened" was stored as -Infinity, and `Math.sin(Infinity)` is NaN. | Start at -1000 seconds. |
+| 2 | The frond shadow didn't show: the wall's coordinates were off by half a tile, and the shader patch hit the spot light instead of the sun. | Both corrected. |
+| 3 | The first clean-up of `style.css` removed classes built in code (`t2`, `top1`). | Ran it again from the committed file, knowing about numbered classes. |
+| 4 | The first bot simulation showed Capture the Flag frozen for 50 seconds. The simulation was wrong: it ran faster than the real clock that bots time their shots by. | Gave it a simulated clock; bots fight and score. |
+| 5 | The coin icon on the upgrade buttons was black on black after the recolour. | It takes the button's text colour. |
+| 6 | The cookie line on phones covered the chicken's comb, and the first fix cut the comb off. | It sits on the empty floor under the feet. |
+
 # Batch 34 (18 Oct): your cluck on the menu chicken
 
 - Clicking your chicken on the title screen plays `client/public/sounds/chicken_cluck_1s.mp3` (from your Downloads folder) instead of the built-in cluck; if the file can't load, the built-in one plays. Matches keep the built-in cluck. Listed in SOUNDS.md: **confirm you have the rights to it.**

@@ -1,8 +1,9 @@
-import { block, crate, mirrored, type MapDef } from './types';
+import { block, crate, hut, mirrored, type MapDef } from './types';
 
 export const FARM: MapDef = {
   id: 'farm',
   name: 'Farmyard',
+  about: 'Open fields round a barn. Hay stops eyes, not bullets.',
   halfSize: 30,
   ground: 'grass',
   boxes: [
@@ -26,6 +27,9 @@ export const FARM: MapDef = {
     // Corner lookouts: a tall crate with a step crate beside it.
     ...mirrored(crate(21, 21, 2.4)),
     ...mirrored(crate(19.2, 21.6)),
+
+    // The barn (landmark) round the west crates; walk through it north-south or out to the yard.
+    ...hut(-20.5, 0, 7, 8, 3.6, ['n', 's', 'e'], 'wood', 0.3, 2.2, 2.6),
 
     // Crates on the side lanes.
     crate(22, 0),

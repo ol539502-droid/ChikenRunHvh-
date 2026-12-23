@@ -13,7 +13,7 @@ import { block, crate, type MapBox, type MapDef } from './types';
 
 const HALF = 46;
 const CONTAINER = { long: 6, high: 2.6, wide: 2.4, gap: 0.2 };
-const COLORS = [0xb8382f, 0x2f6fb8, 0x3c8f4a, 0xd28a2a, 0x7a7f86, 0x8a3a8f];
+const COLORS = [0x9a4a38, 0x737a5e, 0xb08a4e, 0x8a8578, 0xc9bfa8, 0x5b5148];
 
 /** Fills a rectangle with containers lying along X, some stacked two high. */
 function containers(minX: number, maxX: number, minZ: number, maxZ: number, seed: number): MapBox[] {
@@ -38,7 +38,7 @@ function containers(minX: number, maxX: number, minZ: number, maxZ: number, seed
 
 /** A harbour crane: two tall legs and a beam across the top. */
 function crane(x: number, z: number): MapBox[] {
-  return [block('metal', x - 3, z, 1, 12, 1), block('metal', x + 3, z, 1, 12, 1), { kind: 'metal', x, y: 12, z, w: 8, h: 1, d: 1.4, color: 0xd2a22a }];
+  return [block('metal', x - 3, z, 1, 12, 1), block('metal', x + 3, z, 1, 12, 1), { kind: 'metal', x, y: 12, z, w: 8, h: 1, d: 1.4, color: 0xb08a4e }];
 }
 
 const YARD: MapBox[] = [
@@ -64,12 +64,12 @@ const COVER: MapBox[] = [
   ...crane(-39, -40),
   ...crane(39, 40),
   // A site (north) and B site (south): a lone container, crates and a low barrier.
-  { kind: 'metal', x: 10, z: -36, w: 6, h: 2.6, d: 2.4, color: 0x2f6fb8 },
+  { kind: 'metal', x: 10, z: -36, w: 6, h: 2.6, d: 2.4, color: 0xb08a4e },
   crate(0, -30),
   crate(1.2, -30),
   crate(0.6, -30, 1.2, 1.2),
   block('concrete', 5, -27, 4, 1, 0.6),
-  { kind: 'metal', x: 10, z: 36, w: 6, h: 2.6, d: 2.4, color: 0xb8382f },
+  { kind: 'metal', x: 10, z: 36, w: 6, h: 2.6, d: 2.4, color: 0x9a4a38 },
   crate(0, 30),
   crate(1.2, 30),
   crate(0.6, 30, 1.2, 1.2),
@@ -86,6 +86,13 @@ const COVER: MapBox[] = [
   crate(41, 16),
   crate(40, -16),
   ...chicane('concrete', 29, 25),
+  // Side lanes: two containers from opposite sides make each 92 m lane an S.
+  ...[-1, 1].flatMap((sx) => [-1, 1].flatMap((sz) => [
+    { kind: 'metal' as const, x: sx * 34, z: sz * 14, w: 6, h: 2.6, d: 2.4, color: 0x8a8578 },
+    { kind: 'metal' as const, x: sx * 41.6, z: sz * 27.5, w: 6, h: 2.6, d: 2.4, color: 0x9a4a38 },
+  ])),
+  // Steps (0.9 m each) onto the lone container at both sites.
+  ...[-1, 1].flatMap((s) => [block('wood', 13.6, s * 36, 1.2, 1.8, 1.2), block('wood', 14.8, s * 36, 1.2, 0.9, 1.2)]),
 ];
 
 /**
@@ -102,8 +109,10 @@ function chicane(kind: 'concrete' | 'sandstone', outer: number, inner: number): 
 export const HARBOR: MapDef = {
   id: 'harbor',
   name: 'Harbor',
+  about: 'Container yard by the water. Climb the stacks for the view.',
   halfSize: HALF,
   ground: 'dock',
+  sun: [26, 30, -22],
   boxes: [...YARD, ...QUAY, ...COVER],
   spawns: [
     ...[-6, -2, 2, 6].flatMap((z) => [

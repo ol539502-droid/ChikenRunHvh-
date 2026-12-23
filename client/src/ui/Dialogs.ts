@@ -21,7 +21,7 @@ export function openServerBrowser(listRooms: () => Promise<RoomSummary[]>, join:
       const rooms = await listRooms();
       clear(list);
       if (rooms.length === 0) {
-        list.append(h('p', { class: 'muted' }, 'No public rooms right now. Use Quick Play or create one!'));
+        list.append(h('p', { class: 'muted' }, 'No public rooms right now. Press Play to start one, or create your own.'));
         return;
       }
       const table = h('table', { class: 'rooms' }, h('tr', null, h('th', null, 'Room'), h('th', null, 'Mode'), h('th', null, 'Map'), h('th', null, 'Players'), h('th', null, 'Status'), h('th')));
@@ -292,7 +292,7 @@ function untilReset(ms: number): string {
 /** Main menu > Daily challenges: three goals a day, each pays coins once when you reach it. */
 export async function openDaily(api: Api): Promise<void> {
   const body = h('div', { class: 'daily' }, h('p', { class: 'muted' }, 'Loading…'));
-  openModal('📅 Daily challenges', body);
+  openModal('Daily challenges', body);
   try {
     const status = await api.daily();
     clear(body);
@@ -302,7 +302,7 @@ export async function openDaily(api: Api): Promise<void> {
         h(
           'div',
           { class: `daily-row${c.done ? ' done' : ''}` },
-          h('div', { class: 'daily-top' }, h('b', null, c.done ? `✅ ${c.label}` : c.label), h('span', { class: 'daily-reward' }, `🪙 ${c.reward}`)),
+          h('div', { class: 'daily-top' }, h('b', null, c.label), h('span', { class: 'daily-reward' }, c.done ? 'Done' : `${c.reward} coins`)),
           h('div', { class: 'daily-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': c.goal, 'aria-valuenow': c.progress }, h('i', { style: `width:${Math.round((c.progress / c.goal) * 100)}%` })),
           h('small', { class: 'muted' }, `${c.progress} / ${c.goal}`),
         ),
@@ -339,7 +339,7 @@ export async function openLeaderboard(api: Api, initial?: ModeId): Promise<void>
           h(
             'tr',
             { class: i < 3 ? `top top${i + 1}` : '' },
-            h('td', null, i < 3 ? ['🥇', '🥈', '🥉'][i]! : i + 1),
+            h('td', null, i + 1),
             h('td', null, r.dev ? h('span', { class: 'rainbow' }, r.name) : r.name),
             h('td', { class: 'board-rank', title: rank.name }, `${rank.icon} ${rank.level}`),
             h('td', null, r.wins),

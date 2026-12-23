@@ -52,7 +52,7 @@ export class Friends {
     });
     socket.on('partyInvited', (invite) => {
       this.invites = [...this.invites.filter((i) => i.partyId !== invite.partyId), { ...invite, until: Date.now() + SOCIAL.inviteMs }];
-      if (this.inGame) callbacks.notice(`📨 ${invite.from.name} invited you to their party: answer in 👥 Friends on the menu.`);
+      if (this.inGame) callbacks.notice(`${invite.from.name} invited you to their party: answer in Friends on the menu.`);
       this.showPopups();
       this.changed();
     });
@@ -96,7 +96,7 @@ export class Friends {
   open(): void {
     if (this.modal) return;
     this.body = h('div', { class: 'friends' });
-    this.modal = openModal('👥 Friends', this.body, {
+    this.modal = openModal('Friends', this.body, {
       wide: true,
       onClose: () => {
         this.modal = null;
@@ -153,7 +153,7 @@ export class Friends {
         h(
           'div',
           { class: 'party-popup panel' },
-          h('div', null, h('b', null, `📨 ${invite.from.name}`), ' invited you to their party', h('small', null, ` (${invite.size}/${SOCIAL.partySize})`)),
+          h('div', null, h('b', null, invite.from.name), ' invited you to their party', h('small', null, ` (${invite.size}/${SOCIAL.partySize})`)),
           h(
             'div',
             { class: 'row' },
@@ -190,7 +190,7 @@ export class Friends {
           this.isLeader && m.userId !== this.selfId
             ? h('button', { type: 'button', class: 'chip-x', title: `Remove ${m.name}`, onclick: () => void this.ask('partyKick', m.userId) }, '✕')
             : null;
-        chips.append(h('span', { class: `party-chip${m.online ? '' : ' off'}` }, m.userId === party.leader ? '👑 ' : '', m.name, m.mode ? h('small', null, ` · ${MODES[m.mode].name}`) : null, kick));
+        chips.append(h('span', { class: `party-chip${m.online ? '' : ' off'}` }, m.name, m.userId === party.leader ? ' (leader)' : '', m.mode ? h('small', null, ` · ${MODES[m.mode].name}`) : null, kick));
       }
       for (const inv of party.invited) chips.append(h('span', { class: 'party-chip invited' }, `${inv.name}…`));
       partyBox.append(
@@ -212,7 +212,7 @@ export class Friends {
           h(
             'div',
             { class: 'friend-row' },
-            h('span', { class: 'friend-name' }, `📨 ${inv.from.name}`, h('small', null, ` · party of ${inv.size}`)),
+            h('span', { class: 'friend-name' }, inv.from.name, h('small', null, ` · party of ${inv.size}`)),
             h('button', { type: 'button', class: 'play small', onclick: () => this.answerInvite(inv, true) }, 'Join'),
             h('button', { type: 'button', class: 'secondary small', onclick: () => this.answerInvite(inv, false) }, 'No'),
           ),

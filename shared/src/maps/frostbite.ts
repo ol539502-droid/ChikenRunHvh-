@@ -5,7 +5,7 @@ import { crate, hut, mirrored, type MapBox, type MapDef } from './types';
  * square, a flag base at each end for Capture the Flag. North is -Z; the map is symmetric.
  */
 
-const ICE = 0xbfe4f5;
+const ICE = 0xe7dccc;
 
 const ice = (x: number, z: number, w: number, h: number, d: number): MapBox => ({ kind: 'stone', x, z, w, h, d, color: ICE });
 
@@ -16,13 +16,19 @@ const QUARTER: MapBox[] = [
   crate(19.5, 18.2),
   ice(22, 24, 3, 1.4, 1),
   ice(8, 4, 3.4, 1.1, 0.8),
+  // Snow-capped walls closing the long lanes.
+  ice(20, 6.5, 3, 1.8, 0.8),
+  ice(34, 6.5, 4, 1.4, 0.8),
+  ice(7, 17, 4, 1.8, 0.8),
 ];
 
 export const FROSTBITE: MapDef = {
   id: 'frostbite',
   name: 'Frostbite',
+  about: 'Cabins in the snow, and a cairn in the middle to fight over.',
   halfSize: 38,
   ground: 'snow',
+  sun: [30, 22, 26],
   boxes: [
     // The icy square in the middle.
     ice(0, 0, 2, 3, 2),
@@ -31,6 +37,10 @@ export const FROSTBITE: MapDef = {
     ...hut(0, -24, 9, 6, 3.4, ['s', 'e', 'w'], 'wood', 0.3, 1.6, 2.2),
     ...hut(26, 0, 7, 7, 3.2, ['w', 'e'], 'wood', 0.3, 1.6, 2.2),
     ...hut(-26, 0, 7, 7, 3.2, ['w', 'e'], 'wood', 0.3, 1.6, 2.2),
+    // The cairn: climb it from east or west (1 m steps); it also splits the north-south view.
+    ...[-1, 1].flatMap((s) => [ice(s * 1.9, 0, 1.8, 2, 2), ice(s * 3.5, 0, 1.4, 1, 2)]),
+    // Up to the two side cabins' roofs.
+    crate(30.7, -2.3, 2.4), crate(30.1, -4.1), crate(-30.7, 2.3, 2.4), crate(-30.1, 4.1),
     crate(0, 12),
     crate(0, -12),
     ...QUARTER.flatMap((box) => mirrored(box)),

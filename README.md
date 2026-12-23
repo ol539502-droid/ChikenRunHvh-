@@ -50,7 +50,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** and press **Play** on any mode. Quick Play fills the room with bots,
+Open **http://localhost:5173** and press **Play** (click the underlined words to change the mode, the map or the bots). Play fills the room with bots,
 so you can play alone. To play with friends, use **Create room** and share the 5-letter code, or
 open a second browser window.
 
@@ -117,9 +117,8 @@ badly damaged.
 
 **Modes.** Against All (FFA), Team Fight (red vs blue), HvH (Team Fight 5 vs 5 where everyone sees
 enemies through walls), Knife Fight (3 vs 3, knives only, no grenades), ChikenBomb (see below), Arms
-Race (see below), Duel, Capture the Flag, and Sandbox (build with blocks). The menu groups them into
-Casual, Competitive and Fun tabs; each mode card shows its team size and has a map picker
-("Any map" or a specific one). Matches go waiting → countdown → playing → results with an MVP, then the next
+Race (see below), Duel, Capture the Flag, and Sandbox (build with blocks). The front page is one
+sentence ("ChikenBomb on any map, with bots"); click a word in it to pick from a list. Matches go waiting → countdown → playing → results with an MVP, then the next
 match starts automatically. There's also a scoreboard (`Tab`) and chat (`T`).
 
 **ChikenBomb.** chikenT plant the bomb on site A or B, chikenCT defuse it, 5 vs 5 (bots fill in) on
@@ -181,9 +180,11 @@ spreads spawns the same way, and bots roam the whole map instead of the spawn po
 bomb sites, Long A, Mid and B tunnels), Harbor (a dock maze of stacked shipping containers and cranes,
 with two bomb sites), Frostbite (a snowy outpost with wooden cabins you can shoot through, and flag
 bases for CTF), Factory (a walled warehouse with machines, conveyors and raised catwalks, for close
-fights), and Flat World for building.
+fights), Cloister (a small square courtyard with arcades, for duels, knives and Arms Race), Vineyard
+(long rows of vines you can shoot through, around a press house), Quarry (cut stone blocks in a pit,
+with two bomb sites), and Flat World for building.
 
-**Friends and parties.** 👥 Friends on the menu (registered accounts): add someone by their username,
+**Friends and parties.** Friends on the menu (registered accounts): add someone by their username,
 accept or decline requests, and see who's online and what they're playing, live. Invite online friends to a
 party (up to 5): the leader picks a mode and presses Play, and everyone in the menu comes along, into the
 same room and onto the same team (bots give up their seats; a party only goes where it fits on one team,
@@ -356,7 +357,7 @@ shared/src/            used by client AND server
   projectiles.ts       eggs, smoke grenades, rockets
   raycast.ts           ray vs boxes / spheres / chicken hitboxes
   collision.ts         level collision with a spatial grid (static boxes + Sandbox blocks)
-  maps/                Farmyard, Town, Sandstown, Harbor, Frostbite, Factory, Flat World
+  maps/                Farmyard, Town, Sandstown, Harbor, Frostbite, Factory, Cloister, Vineyard, Quarry, Flat World
   arms.ts, bomb.ts     Arms Race weapon ladder; ChikenBomb rules and economy
   modes.ts, items.ts   game modes; shop catalogue (cosmetics + weapons)
   protocol.ts          every socket message and the compact snapshot format

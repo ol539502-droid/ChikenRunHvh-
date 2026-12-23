@@ -26,8 +26,6 @@ const fragmentShader = /* glsl */ `
   uniform vec3 sunDir;
   uniform float time;
   uniform float clouds;
-  uniform float grain;
-  uniform float haze;
   varying vec3 vDir;
 
   float hash(vec2 p) {
@@ -73,10 +71,6 @@ const fragmentShader = /* glsl */ `
     col += sunColor * (pow(s, 12.0) * 0.18 + pow(s, 250.0) * 0.9);
     col += sunColor * smoothstep(0.9993, 0.9997, s) * 6.0;
 
-    // Title screen: a soft warm haze along the horizon, and a fine painted grain.
-    if (haze > 0.0) col = mix(col, horizon * vec3(1.03, 0.99, 0.94), haze * (1.0 - smoothstep(-0.02, 0.2, dir.y)) * 0.7);
-    if (grain > 0.0) col += (hash(floor(gl_FragCoord.xy / 2.0)) - 0.5) * 0.035 * grain;
-
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -92,8 +86,6 @@ function skyMaterial(): THREE.ShaderMaterial {
       sunDir: { value: SUN_DIRECTION.clone() },
       time: { value: 0 },
       clouds: { value: 1 },
-      grain: { value: 0 },
-      haze: { value: 0 },
     },
     vertexShader,
     fragmentShader,
@@ -113,8 +105,7 @@ export class Sky {
   private readonly material = skyMaterial();
   private envMaterial: THREE.ShaderMaterial | null = null;
   private readonly disposables: { dispose(): void }[] = [];
-  private title = false;
-  private cloudAmount = 1;
+  private readonly bounce = new THREE.MeshBasicMaterial();
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'sky';
@@ -138,9 +129,9 @@ export class Sky {
     const geometry = new THREE.SphereGeometry(50, 32, 16);
     this.disposables.push(material, geometry);
     scene.add(new THREE.Mesh(geometry, material));
-    // A dark-green ground disc, so things are lit a little from below like on real grass.
+    // A ground disc, so things are lit a little from below by the colour they stand on.
     const groundGeometry = new THREE.CircleGeometry(49, 24);
-    const ground = new THREE.Mesh(groundGeometry, new THREE.MeshBasicMaterial({ color: 0x647044 }));
+    const ground = new THREE.Mesh(groundGeometry, this.bounce);
     this.disposables.push(groundGeometry, ground.material as THREE.Material);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -2;
@@ -154,29 +145,23 @@ export class Sky {
     for (const o of this.root.children) if (o !== this.dome) o.visible = far > DOME_RADIUS;
   }
 
-  /** The title screen's sky: grain and horizon haze on (it has painted clouds of its own). */
-  setTitle(on: boolean): void {
-    this.title = on;
-    this.material.uniforms.grain!.value = on ? 1 : 0;
-    this.material.uniforms.haze!.value = on ? 1 : 0;
-    this.setClouds(this.cloudAmount);
-  }
-
   setClouds(amount: number): void {
-    this.cloudAmount = amount;
-    // The title screen paints its own clouds: the noise clouds are hidden there, but stay in the
-    // baked lighting, so everything (the chicken too) is lit exactly as before.
-    this.material.uniforms.clouds!.value = this.title ? 0 : amount;
+    this.material.uniforms.clouds!.value = amount;
     if (this.envMaterial) this.envMaterial.uniforms.clouds!.value = amount * 0.6;
   }
 
-  /** Sky gradient colours (the environment lighting needs re-baking afterwards). */
-  setColors(zenith: string, horizon: string): void {
+  /** Sky gradient and the light bounced off the ground (the environment lighting needs re-baking afterwards). */
+  setColors(zenith: string, horizon: string, bounce: string): void {
+    this.bounce.color.set(bounce);
     for (const m of [this.material, this.envMaterial]) {
       if (!m) continue;
       (m.uniforms.zenith!.value as THREE.Color).set(zenith);
       (m.uniforms.horizon!.value as THREE.Color).set(horizon);
     }
+  }
+
+  setSun(direction: THREE.Vector3): void {
+    for (const m of [this.material, this.envMaterial]) (m?.uniforms.sunDir!.value as THREE.Vector3 | undefined)?.copy(direction);
   }
 
   update(camera: THREE.Camera, dt: number): void {
